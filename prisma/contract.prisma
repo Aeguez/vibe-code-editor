@@ -1,0 +1,113 @@
+// use prisma-8
+enum UserRole {
+  @@type("mongo/string@1")
+  ADMIN = "ADMIN"
+  USER = "USER"
+  PREMIUM_USER = "PREMIUM_USER"
+}
+
+model User {
+  id               String        @id @map("_id")
+  name             String?
+  email            String        @unique
+  image            String?
+  accounts         Account[]
+  role             UserRole
+
+  myPlaground      Playground[]
+  staredPlayground StarMark[]
+  chatMessages     ChatMessage[]
+
+  createdAt        DateTime      @onCreate(now())
+  updatedAt        DateTime      @onCreate(now()) @onUpdate(now())
+
+  @@map("User")
+}
+
+model Account {
+  id                String              @id @map("_id")
+  userId            String              @map("user_id")
+  type              String
+  provider          String
+  providerAccountId String
+  refreshToken      String?             @map("refresh_token")
+  accessToken       String?             @map("access_token")
+  expiresAt         BigInt(as: number)? @map("expires_at")
+  tokenType         String?             @map("token_type")
+  scope             String?
+  idToken           String?             @map("id_token")
+  sessionState      String?             @map("session_state")
+
+  user              User                @relation(fields: [userId], references: [id])
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+
+  @@map("Account")
+}
+
+enum Templates {
+  @@type("mongo/string@1")
+  REACT = "REACT"
+  NEXTJS = "NEXTJS"
+  EXPRESS = "EXPRESS"
+  VUE = "VUE"
+  HONO = "HONO"
+  ANGULAR = "ANGULAR"
+}
+
+model Playground {
+  id            String         @id @map("_id")
+  title         String
+  description   String?
+  template      Templates
+  createdAt     DateTime       @onCreate(now())
+  updatedAt     DateTime       @onCreate(now()) @onUpdate(now())
+
+  Starmark      StarMark[]
+  userId        String
+  user          User           @relation(fields: [userId], references: [id])
+
+  templateFiles TemplateFile[]
+
+  @@map("Playground")
+}
+
+model StarMark {
+  id           String     @id @map("_id")
+  userId       String
+  playgroundId String
+  isMarked     Boolean
+  createdAt    DateTime   @onCreate(now())
+  user         User       @relation(fields: [userId], references: [id])
+  playground   Playground @relation(fields: [playgroundId], references: [id])
+
+  @@unique([userId, playgroundId])
+
+  @@map("StarMark")
+}
+
+model TemplateFile {
+  id           String     @id @map("_id")
+  content      Json
+  createdAt    DateTime   @onCreate(now())
+  updatedAt    DateTime   @onCreate(now()) @onUpdate(now())
+  playgroundId String     @unique
+  playground   Playground @relation(fields: [playgroundId], references: [id])
+
+  @@map("TemplateFile")
+}
+
+model ChatMessage {
+  id        String   @id @map("_id")
+  userId    String
+  role      String // "user" or "assistant"
+  content   String
+  createdAt DateTime @onCreate(now())
+
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+
+  @@map("ChatMessage")
+}

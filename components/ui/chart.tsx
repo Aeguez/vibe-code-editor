@@ -80,6 +80,13 @@ function ChartContainer({
   )
 }
 
+// Escape dynamic fragments inside the quoted selector and custom property name.
+function escapeCssFragment(value: string) {
+  return value.replace(/[^a-zA-Z0-9_-]/gu, (character) =>
+    `\\${character.codePointAt(0)!.toString(16)} `
+  )
+}
+
 const ChartStyle = ({ id, config }: { id: string; config: ChartConfig }) => {
   const colorConfig = Object.entries(config).filter(
     ([, config]) => config.theme ?? config.color
@@ -89,28 +96,25 @@ const ChartStyle = ({ id, config }: { id: string; config: ChartConfig }) => {
     return null
   }
 
-  return (
-    <style
-      dangerouslySetInnerHTML={{
-        __html: Object.entries(THEMES)
-          .map(
-            ([theme, prefix]) => `
-${prefix} [data-chart=${id}] {
-${colorConfig
-  .map(([key, itemConfig]) => {
-    const color =
-      itemConfig.theme?.[theme as keyof typeof itemConfig.theme] ??
-      itemConfig.color
-    return color ? `  --color-${key}: ${color};` : null
-  })
-  .join("\n")}
-}
-`
-          )
-          .join("\n"),
-      }}
-    />
-  )
+  const css = (Object.keys(THEMES) as (keyof typeof THEMES)[])
+    .map((theme) => {
+      const declarations = colorConfig
+        .map(([key, itemConfig]) => {
+          const color = itemConfig.theme?.[theme] ?? itemConfig.color
+          // Keep the value within one CSS declaration and the style element.
+          if (!color || /[;{}<>\\]|\/\*/.test(color)) {
+            return null
+          }
+
+          return `  --color-${escapeCssFragment(key)}: ${color};`
+        })
+        .join("\n")
+
+      return `${THEMES[theme]} [data-chart="${escapeCssFragment(id)}"] {\n${declarations}\n}`
+    })
+    .join("\n")
+
+  return <style>{css}</style>
 }
 
 const ChartTooltip = RechartsPrimitive.Tooltip
