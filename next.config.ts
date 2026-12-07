@@ -7,6 +7,7 @@ const nextConfig: NextConfig = {
   },
   cacheComponents: true,
   partialPrefetching: true,
+  serverExternalPackages: ["@prisma/orm-mongo"],
   turbopack: {
     rules: {
       "*.css": {
