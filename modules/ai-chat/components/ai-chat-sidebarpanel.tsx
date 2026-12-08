@@ -153,7 +153,7 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
         }
     };
 
-   const handleSendMessage = async (e: React.FormEvent) => {
+   const handleSendMessage = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!input.trim() || isLoading) return;
 
@@ -307,15 +307,13 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
                             </div>
                             <div className="flex items-center gap-2">
                                 <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                        <Button
+                                    <DropdownMenuTrigger render={<Button
                                             variant="ghost"
                                             size="sm"
                                             className="text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800"
                                         >
                                             <Settings className="h-4 w-4" />
-                                        </Button>
-                                    </DropdownMenuTrigger>
+                                        </Button>} />
                                     <DropdownMenuContent align="end">
                                         <DropdownMenuCheckboxItem
                                             checked={autoSave}
@@ -407,11 +405,9 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
                                     </div>
 
                                     <DropdownMenu>
-                                        <DropdownMenuTrigger asChild>
-                                            <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+                                        <DropdownMenuTrigger render={<Button variant="ghost" size="sm" className="h-8 w-8 p-0">
                                                 <Filter className="h-3 w-3" />
-                                            </Button>
-                                        </DropdownMenuTrigger>
+                                            </Button>} />
                                         <DropdownMenuContent align="end">
                                             <DropdownMenuItem onClick={() => setFilterType("all")}>
                                                 All Messages
@@ -512,22 +508,16 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
                                                     remarkPlugins={[remarkGfm, remarkMath]}
                                                     rehypePlugins={[rehypeKatex]}
                                                     components={{
-                                                        code: ({ children, className, inline }) => {
-                                                            if (inline) {
-                                                                return (
-                                                                    <code className="bg-zinc-800 px-1 py-0.5 rounded text-sm">
-                                                                        {children}
-                                                                    </code>
-                                                                );
-                                                            }
-                                                            return (
-                                                                <div className="bg-zinc-800 rounded-lg p-4 my-4">
-                                                                    <pre className="text-sm text-zinc-100 overflow-x-auto">
-                                                                        <code className={className}>{children}</code>
-                                                                    </pre>
-                                                                </div>
-                                                            );
-                                                        },
+                                                        pre: ({ children }) => (
+                                                            <pre className="my-4 overflow-x-auto rounded-lg bg-zinc-800 p-4 text-sm text-zinc-100">
+                                                                {children}
+                                                            </pre>
+                                                        ),
+                                                        code: ({ children, className }) => (
+                                                            <code className={cn("rounded bg-zinc-800 px-1 py-0.5 text-sm [pre_&]:p-0", className)}>
+                                                                {children}
+                                                            </code>
+                                                        ),
                                                     }}
                                                 >
                                                     {msg.content}

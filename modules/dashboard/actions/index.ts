@@ -1,154 +1,113 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
+import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { currentUser } from "@/modules/auth/actions";
-import { revalidatePath } from "next/cache";
 
-export const toggleStarMarked = async (
-  playgroundId: string,
-  isChecked: boolean
-) => {
+async function requireUserId() {
   const user = await currentUser();
-  const userId = user?.id;
-  if (!userId) {
-    throw new Error("User Id is Required");
-  }
+  if (!user?.id) throw new Error("Sign in to manage playgrounds.");
+  return user.id;
+}
+
+export async function toggleStarMarked(playgroundId: string, isChecked: boolean) {
+  const userId = await requireUserId();
 
   try {
+    const project = await db.orm.Playground.where({ id: playgroundId, userId }).first();
+    if (!project) throw new Error("Playground not found.");
+
+    const star = db.orm.StarMark.where({ userId, playgroundId });
     if (isChecked) {
-      await db.starMark.create({
-        data: {
-          userId: userId!,
-          playgroundId,
-          isMarked: isChecked,
-        },
+      await star.upsert({
+        create: { id: randomUUID(), userId, playgroundId, isMarked: true },
+        update: { isMarked: true },
       });
     } else {
-        await db.starMark.delete({
-        where: {
-          userId_playgroundId: {
-            userId,
-            playgroundId: playgroundId,
-
-          },
-        },
-      });
+      await star.deleteAndCount();
     }
 
-     revalidatePath("/dashboard");
+    revalidatePath("/dashboard");
     return { success: true, isMarked: isChecked };
   } catch (error) {
-       console.error("Error updating problem:", error);
-    return { success: false, error: "Failed to update problem" };
+    console.error("Failed to update favorite:", error);
+    return { success: false, error: "Failed to update favorite" };
   }
-};
+}
 
-export const getAllPlaygroundForUser = async () => {
+export async function getAllPlaygroundForUser() {
   const user = await currentUser();
+  if (!user?.id) return [];
 
-  try {
-    const playground = await db.playground.findMany({
-      where: {
-        userId: user?.id,
-      },
-      include: {
-        user: true,
-        Starmark:{
-            where:{
-                userId:user?.id!
-            },
-            select:{
-                isMarked:true
-            }
-        }
-      },
-    });
+  const userId = user.id;
+  const [playgrounds, stars] = await Promise.all([
+    db.orm.Playground.where({ userId }).all(),
+    db.orm.StarMark.where({ userId }).select("playgroundId", "isMarked").all(),
+  ]);
+  const marks = new Map(stars.map((star) => [star.playgroundId, star.isMarked]));
+  const owner = { name: user.name ?? null, image: user.image ?? null };
 
-    return playground;
-  } catch (error) {
-    console.log(error);
-  }
-};
+  return playgrounds.map((playground) => ({
+    ...playground,
+    user: owner,
+    Starmark: marks.has(playground.id)
+      ? [{ isMarked: marks.get(playground.id) === true }]
+      : [],
+  }));
+}
 
-export const createPlayground = async (data: {
+export async function createPlayground(data: {
   title: string;
   template: "REACT" | "NEXTJS" | "EXPRESS" | "VUE" | "HONO" | "ANGULAR";
   description?: string;
-}) => {
-  const user = await currentUser();
+}) {
+  const userId = await requireUserId();
+  const playground = await db.orm.Playground.create({
+    ...data,
+    id: randomUUID(),
+    userId,
+    description: data.description ?? null,
+  });
 
-  const { template, title, description } = data;
+  revalidatePath("/dashboard");
+  return playground;
+}
 
-  try {
-    const playground = await db.playground.create({
-      data: {
-        title: title,
-        description: description,
-        template: template,
-        userId: user?.id!,
-      },
-    });
+export async function deleteProjectById(id: string) {
+  const userId = await requireUserId();
+  const project = db.orm.Playground.where({ id, userId });
+  if (!(await project.first())) throw new Error("Playground not found.");
 
-    return playground;
-  } catch (error) {
-    console.log(error);
-  }
-};
+  await Promise.all([
+    db.orm.StarMark.where({ playgroundId: id }).deleteAndCount(),
+    db.orm.TemplateFile.where({ playgroundId: id }).deleteAndCount(),
+  ]);
+  await project.delete();
+  revalidatePath("/dashboard");
+}
 
-export const deleteProjectById = async (id: string) => {
-  try {
-    await db.playground.delete({
-      where: {
-        id,
-      },
-    });
-    revalidatePath("/dashboard");
-  } catch (error) {
-    console.log(error);
-  }
-};
+export async function editProjectById(id: string, data: { title: string; description: string }) {
+  const userId = await requireUserId();
+  const updated = await db.orm.Playground.where({ id, userId }).update({
+    title: data.title,
+    description: data.description,
+  });
+  if (!updated) throw new Error("Playground not found.");
+  revalidatePath("/dashboard");
+}
 
-export const editProjectById = async (
-  id: string,
-  data: { title: string; description: string }
-) => {
-  try {
-    await db.playground.update({
-      where: {
-        id,
-      },
-      data: data,
-    });
-    revalidatePath("/dashboard");
-  } catch (error) {
-    console.log(error);
-  }
-};
+export async function duplicateProjectById(id: string) {
+  const userId = await requireUserId();
+  const original = await db.orm.Playground.where({ id, userId }).first();
+  if (!original) throw new Error("Playground not found.");
 
-export const duplicateProjectById = async (id: string) => {
-  try {
-    const originalPlayground = await db.playground.findUnique({
-      where: { id },
-      // todo: add tempalte files
-    });
-    if (!originalPlayground) {
-      throw new Error("Original playground not found");
-    }
-
-    const duplicatedPlayground = await db.playground.create({
-      data: {
-        title: `${originalPlayground.title} (Copy)`,
-        description: originalPlayground.description,
-        template: originalPlayground.template,
-        userId: originalPlayground.userId,
-
-        // todo: add template files
-      },
-    });
-
-    revalidatePath("/dashboard");
-    return duplicatedPlayground;
-  } catch (error) {
-    console.error("Error duplicating project:", error);
-  }
-};
+  await db.orm.Playground.create({
+    id: randomUUID(),
+    title: `${original.title} (Copy)`,
+    description: original.description ?? null,
+    template: original.template,
+    userId,
+  });
+  revalidatePath("/dashboard");
+}

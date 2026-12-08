@@ -26,18 +26,12 @@ function RenameFolderDialog({
   onRename,
   currentFolderName,
 }: RenameFolderDialogProps) {
-  const [folderName, setFolderName] = React.useState(currentFolderName);
-
-  React.useEffect(() => {
-    if (isOpen) {
-      setFolderName(currentFolderName);
-    }
-  }, [isOpen, currentFolderName]);
-
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (folderName.trim()) {
-      onRename(folderName.trim());
+    const fields = new FormData(e.currentTarget);
+    const folderName = String(fields.get("folderName") ?? "").trim();
+    if (folderName) {
+      onRename(folderName);
     }
   };
 
@@ -50,7 +44,7 @@ function RenameFolderDialog({
             Enter a new name for the folder.
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit}>
+        <form key={currentFolderName} onSubmit={handleSubmit}>
           <div className="grid gap-4 py-4">
             <div className="grid grid-cols-3 items-center gap-4">
               <Label htmlFor="rename-foldername" className="text-right">
@@ -58,9 +52,10 @@ function RenameFolderDialog({
               </Label>
               <Input
                 id="rename-foldername"
-                value={folderName}
-                onChange={(e) => setFolderName(e.target.value)}
+                name="folderName"
+                defaultValue={currentFolderName}
                 className="col-span-2"
+                required
                 autoFocus
               />
             </div>
@@ -69,7 +64,7 @@ function RenameFolderDialog({
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={!folderName.trim()}>
+            <Button type="submit">
               Rename
             </Button>
           </DialogFooter>

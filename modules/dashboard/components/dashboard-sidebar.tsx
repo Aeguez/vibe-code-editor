@@ -1,6 +1,5 @@
 "use client"
 
-import { useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
@@ -20,7 +19,6 @@ import {
   Database,
   FlameIcon,
 } from "lucide-react"
-import { Button } from "@/components/ui/button"
 import {
   Sidebar,
   SidebarContent,
@@ -59,8 +57,8 @@ const lucideIconMap: Record<string, LucideIcon> = {
 
 export function DashboardSidebar({ initialPlaygroundData }: { initialPlaygroundData: PlaygroundData[] }) {
   const pathname = usePathname()
-  const [starredPlaygrounds, setStarredPlaygrounds] = useState(initialPlaygroundData.filter((p) => p.starred))
-  const [recentPlaygrounds, setRecentPlaygrounds] = useState(initialPlaygroundData)
+  const starredPlaygrounds = initialPlaygroundData.filter((playground) => playground.starred)
+  const recentPlaygrounds = initialPlaygroundData
 
   return (
     <Sidebar variant="inset" collapsible="icon" className="border-1 border-r">
@@ -74,20 +72,16 @@ export function DashboardSidebar({ initialPlaygroundData }: { initialPlaygroundD
         <SidebarGroup>
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton asChild isActive={pathname === "/"} tooltip="Home">
-                <Link href="/">
+              <SidebarMenuButton render={<Link href="/">
                   <Home className="h-4 w-4" />
                   <span>Home</span>
-                </Link>
-              </SidebarMenuButton>
+                </Link>} isActive={pathname === "/"} tooltip="Home" />
             </SidebarMenuItem>
             <SidebarMenuItem>
-              <SidebarMenuButton asChild isActive={pathname === "/dashboard"} tooltip="Dashboard">
-                <Link href="/dashboard">
+              <SidebarMenuButton render={<Link href="/dashboard">
                   <LayoutDashboard className="h-4 w-4" />
                   <span>Dashboard</span>
-                </Link>
-              </SidebarMenuButton>
+                </Link>} isActive={pathname === "/dashboard"} tooltip="Dashboard" />
             </SidebarMenuItem>
           
           </SidebarMenu>
@@ -112,15 +106,12 @@ export function DashboardSidebar({ initialPlaygroundData }: { initialPlaygroundD
                   return (
                     <SidebarMenuItem key={playground.id}>
                       <SidebarMenuButton
-                        asChild
-                        isActive={pathname === `/playground/${playground.id}`}
-                        tooltip={playground.name}
-                      >
-                        <Link href={`/playground/${playground.id}`}>
+                        render={<Link href={`/playground/${playground.id}`}>
                           {IconComponent && <IconComponent className="h-4 w-4" />}
                           <span>{playground.name}</span>
-                        </Link>
-                      </SidebarMenuButton>
+                        </Link>}
+                        isActive={pathname === `/playground/${playground.id}`}
+                        tooltip={playground.name} />
                     </SidebarMenuItem>
                   );
                 })
@@ -145,25 +136,20 @@ export function DashboardSidebar({ initialPlaygroundData }: { initialPlaygroundD
                   return (
                     <SidebarMenuItem key={playground.id}>
                       <SidebarMenuButton
-                        asChild
-                        isActive={pathname === `playground/${playground.id}`}
-                        tooltip={playground.name}
-                      >
-                        <Link href={`/playground/${playground.id}`}>
+                        render={<Link href={`/playground/${playground.id}`}>
                           {IconComponent && <IconComponent className="h-4 w-4" />}
                           <span>{playground.name}</span>
-                        </Link>
-                      </SidebarMenuButton>
+                        </Link>}
+                        isActive={pathname === `/playground/${playground.id}`}
+                        tooltip={playground.name} />
                     </SidebarMenuItem>
                   );
                 })
               )}
               <SidebarMenuItem>
-                <SidebarMenuButton asChild tooltip="View all">
-                  <Link href="/playgrounds">
+                <SidebarMenuButton render={<Link href="/playgrounds">
                     <span className="text-sm text-muted-foreground">View all playgrounds</span>
-                  </Link>
-                </SidebarMenuButton>
+                  </Link>} tooltip="View all" />
               </SidebarMenuItem>
             </SidebarMenu>
           </SidebarGroupContent>
@@ -172,12 +158,10 @@ export function DashboardSidebar({ initialPlaygroundData }: { initialPlaygroundD
       <SidebarFooter>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton asChild tooltip="Settings">
-              <Link href="/settings">
+            <SidebarMenuButton render={<Link href="/settings">
                 <Settings className="h-4 w-4" />
                 <span>Settings</span>
-              </Link>
-            </SidebarMenuButton>
+              </Link>} tooltip="Settings" />
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>

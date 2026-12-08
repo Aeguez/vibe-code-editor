@@ -1,17 +1,12 @@
 export interface User {
-    id: string
-    name: string
-    email: string
-    image: string
-    role: string
-    createdAt: Date
-    updatedAt: Date
-  }
-  
+  name: string | null
+  image: string | null
+}
+
   export interface Project {
     id: string
     title: string
-    description: string
+    description: string | null
     template: string
     createdAt: Date
     updatedAt: Date
@@ -19,4 +14,4 @@ export interface User {
     user: User
     Starmark: { isMarked: boolean }[]
   }
-  
+
