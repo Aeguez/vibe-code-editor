@@ -1,8 +1,8 @@
 "use client";
 
-import Image from "next/image";
 import { format, parseISO } from "date-fns";
 import type { Project } from "../types";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -207,48 +207,37 @@ export default function ProjectTable({
                 <TableCell>
                   <div className="flex items-center gap-2">
                     <div className="w-8 h-8 rounded-full overflow-hidden">
-                      <Image
-                        src={project.user.image || "/placeholder.svg"}
-                        alt={project.user.name}
-                        width={32}
-                        height={32}
-                        className="object-cover"
-                      />
+                      <Avatar>
+                        <AvatarImage src={project.user.image ?? undefined} alt="" />
+                        <AvatarFallback>{project.user.name?.charAt(0) ?? "?"}</AvatarFallback>
+                      </Avatar>
                     </div>
                     <span className="text-sm">{project.user.name}</span>
                   </div>
                 </TableCell>
                 <TableCell>
                   <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon" className="h-8 w-8">
+                    <DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="h-8 w-8">
                         <MoreHorizontal className="h-4 w-4" />
                         <span className="sr-only">Open menu</span>
-                      </Button>
-                    </DropdownMenuTrigger>
+                      </Button>} />
                     <DropdownMenuContent align="end" className="w-48">
-                      <DropdownMenuItem asChild>
-                        <MarkedToggleButton markedForRevision={project.Starmark[0]?.isMarked} id={project.id} />
-                      </DropdownMenuItem>
-                      <DropdownMenuItem asChild>
-                        <Link
+                      <DropdownMenuItem nativeButton render={<MarkedToggleButton markedForRevision={project.Starmark[0]?.isMarked ?? false} id={project.id} />} />
+                      <DropdownMenuItem render={<Link
                           href={`/playground/${project.id}`}
                           className="flex items-center"
                         >
                           <Eye className="h-4 w-4 mr-2" />
                           Open Project
-                        </Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem asChild>
-                        <Link
+                        </Link>} />
+                      <DropdownMenuItem render={<Link
                           href={`/playground/${project.id}`}
                           target="_blank"
                           className="flex items-center"
                         >
                           <ExternalLink className="h-4 w-4 mr-2" />
                           Open in New Tab
-                        </Link>
-                      </DropdownMenuItem>
+                        </Link>} />
                       <DropdownMenuSeparator />
                       <DropdownMenuItem
                         onClick={() => handleEditClick(project)}

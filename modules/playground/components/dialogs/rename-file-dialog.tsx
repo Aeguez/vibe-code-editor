@@ -29,20 +29,13 @@ function RenameFileDialog({
   currentFilename,
   currentExtension,
 }: RenameFileDialogProps) {
-  const [filename, setFilename] = React.useState(currentFilename);
-  const [extension, setExtension] = React.useState(currentExtension);
-
-  React.useEffect(() => {
-    if (isOpen) {
-      setFilename(currentFilename);
-      setExtension(currentExtension);
-    }
-  }, [isOpen, currentFilename, currentExtension]);
-
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (filename.trim()) {
-      onRename(filename.trim(), extension.trim() || currentExtension);
+    const fields = new FormData(e.currentTarget);
+    const filename = String(fields.get("filename") ?? "").trim();
+    const extension = String(fields.get("extension") ?? "").trim();
+    if (filename) {
+      onRename(filename, extension || currentExtension);
     }
   };
 
@@ -53,7 +46,7 @@ function RenameFileDialog({
           <DialogTitle>Rename File</DialogTitle>
           <DialogDescription>Enter a new name for the file.</DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit}>
+        <form key={JSON.stringify([currentFilename, currentExtension])} onSubmit={handleSubmit}>
           <div className="grid gap-4 py-4">
             <div className="grid grid-cols-3 items-center gap-4">
               <Label htmlFor="rename-filename" className="text-right">
@@ -61,9 +54,10 @@ function RenameFileDialog({
               </Label>
               <Input
                 id="rename-filename"
-                value={filename}
-                onChange={(e) => setFilename(e.target.value)}
+                name="filename"
+                defaultValue={currentFilename}
                 className="col-span-2"
+                required
                 autoFocus
               />
             </div>
@@ -73,8 +67,8 @@ function RenameFileDialog({
               </Label>
               <Input
                 id="rename-extension"
-                value={extension}
-                onChange={(e) => setExtension(e.target.value)}
+                name="extension"
+                defaultValue={currentExtension}
                 className="col-span-2"
               />
             </div>
@@ -83,7 +77,7 @@ function RenameFileDialog({
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={!filename.trim()}>
+            <Button type="submit">
               Rename
             </Button>
           </DialogFooter>

@@ -22,7 +22,7 @@ interface NewFolderDialogProps {
   function NewFolderDialog({ isOpen, onClose, onCreateFolder }: NewFolderDialogProps) {
     const [folderName, setFolderName] = React.useState("")
   
-    const handleSubmit = (e: React.FormEvent) => {
+    const handleSubmit = (e: React.SubmitEvent<HTMLFormElement>) => {
       e.preventDefault()
       if (folderName.trim()) {
         onCreateFolder(folderName.trim())

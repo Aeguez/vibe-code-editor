@@ -28,12 +28,14 @@ const AddNewButton = () => {
   })=>{
     setSelectedTemplate(data)
 
-    const res = await createPlayground(data);
-    toast.success("Playground Created successfully"
-      
-    )
-    setIsModalOpen(false)
-    router.push(`/playground/${res?.id}`)
+    try {
+      const playground = await createPlayground(data);
+      toast.success("Playground created successfully");
+      setIsModalOpen(false);
+      router.push(`/playground/${playground.id}`);
+    } catch {
+      toast.error("Failed to create playground");
+    }
   }
 
 
