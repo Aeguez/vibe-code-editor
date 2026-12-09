@@ -1,13 +1,13 @@
 "use client";
-import React, { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 
 import { transformToWebContainerFormat } from "../hooks/transformer";
 import { CheckCircle, Loader2, XCircle } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 
-import { WebContainer } from "@webcontainer/api";
-import { TemplateFolder } from "@/modules/playground/lib/path-to-json";
-import TerminalComponent from "./terminal";
+import type { WebContainer, WebContainerProcess } from "@webcontainer/api";
+import type { TemplateFolder } from "@/modules/playground/lib/path-to-json";
+import TerminalComponent, { type TerminalRef } from "./terminal";
 
 interface WebContainerPreviewProps {
   templateData: TemplateFolder;
@@ -18,232 +18,114 @@ interface WebContainerPreviewProps {
   writeFileSync: (path: string, content: string) => Promise<void>;
   forceResetup?: boolean; // Optional prop to force re-setup
 }
-const WebContainerPreview = ({
+const WebContainerPreview = (props: WebContainerPreviewProps) => (
+  <PreviewSession key={String(Boolean(props.forceResetup))} {...props} />
+);
+
+function PreviewSession({
   templateData,
   error,
   instance,
   isLoading,
   serverUrl,
-  writeFileSync,
   forceResetup = false,
-}: WebContainerPreviewProps) => {
-  const [previewUrl, setPreviewUrl] = useState<string>("");
-  const [loadingState, setLoadingState] = useState({
-    transforming: false,
-    mounting: false,
-    installing: false,
-    starting: false,
-    ready: false,
-  });
+}: WebContainerPreviewProps) {
+  const [previewUrl, setPreviewUrl] = useState("");
   const [currentStep, setCurrentStep] = useState(0);
-  const totalSteps = 4;
   const [setupError, setSetupError] = useState<string | null>(null);
-  const [isSetupComplete, setIsSetupComplete] = useState(false);
-  const [isSetupInProgress, setIsSetupInProgress] = useState(false);
+  const terminalRef = useRef<TerminalRef>(null);
+  const existingUrl = forceResetup ? "" : serverUrl;
+  const totalSteps = 4;
 
-  const terminalRef = useRef<any>(null);
-
-  // Reset setup state when forceResetup changes
   useEffect(() => {
-    if (forceResetup) {
-      setIsSetupComplete(false);
-      setIsSetupInProgress(false);
-      setPreviewUrl("");
-      setCurrentStep(0);
-      setLoadingState({
-        transforming: false,
-        mounting: false,
-        installing: false,
-        starting: false,
-        ready: false,
+    if (!instance || isLoading || error || existingUrl) return;
+
+    const controller = new AbortController();
+    const { signal } = controller;
+    let process: WebContainerProcess | undefined;
+    let unsubscribe: (() => void) | undefined;
+
+    const write = (data: string) => terminalRef.current?.writeToTerminal(data);
+    const streamOutput = (runningProcess: WebContainerProcess) => {
+      void runningProcess.output.pipeTo(new WritableStream({ write }), { signal }).catch((err: unknown) => {
+        if (!signal.aborted) console.error("Failed to stream preview output:", err);
       });
-    }
-  }, [forceResetup]);
+    };
 
-  useEffect(() => {
-    async function setupContainer() {
-      if (!instance || isSetupComplete || isSetupInProgress) return;
-
+    async function setup(container: WebContainer) {
       try {
-        setIsSetupInProgress(true);
+        // Let effect cleanup cancel setup before starting work.
+        await Promise.resolve();
+        if (signal.aborted) return;
+
         setSetupError(null);
-
-        try {
-          const packageJsonExists = await instance.fs.readFile(
-            "package.json",
-            "utf8"
-          );
-
-          if (packageJsonExists) {
-            // Files are already mounted, just reconnect to existing server
-            if (terminalRef.current?.writeToTerminal) {
-              terminalRef.current.writeToTerminal(
-                "🔄 Reconnecting to existing WebContainer session...\r\n"
-              );
-            }
-
-            instance.on("server-ready", (port: number, url: string) => {
-              if (terminalRef.current?.writeToTerminal) {
-                terminalRef.current.writeToTerminal(
-                  `🌐 Reconnected to server at ${url}\r\n`
-                );
-              }
-
-              setPreviewUrl(url);
-              setLoadingState((prev) => ({
-                ...prev,
-                starting: false,
-                ready: true,
-              }));
-            });
-
-            setCurrentStep(4);
-            setLoadingState((prev) => ({ ...prev, starting: true }));
-            return;
-          }
-        } catch (error) {}
-
-        // Step-1 transform data
-        setLoadingState((prev) => ({ ...prev, transforming: true }));
+        setPreviewUrl("");
         setCurrentStep(1);
-        // Write to terminal
-        if (terminalRef.current?.writeToTerminal) {
-          terminalRef.current.writeToTerminal(
-            "🔄 Transforming template data...\r\n"
-          );
-        }
-
-        // @ts-ignore
+        write("🔄 Transforming template data...\r\n");
         const files = transformToWebContainerFormat(templateData);
-        setLoadingState((prev) => ({
-          ...prev,
-          transforming: false,
-          mounting: true,
-        }));
+
         setCurrentStep(2);
+        write("📁 Mounting files to WebContainer...\r\n");
+        await container.mount(files);
+        if (signal.aborted) return;
 
-        //  Step-2 Mount Files
-
-        if (terminalRef.current?.writeToTerminal) {
-          terminalRef.current.writeToTerminal(
-            "📁 Mounting files to WebContainer...\r\n"
-          );
-        }
-        await instance.mount(files);
-
-        if (terminalRef.current?.writeToTerminal) {
-          terminalRef.current.writeToTerminal(
-            "✅ Files mounted successfully\r\n"
-          );
-        }
-        setLoadingState((prev) => ({
-          ...prev,
-          mounting: false,
-          installing: true,
-        }));
         setCurrentStep(3);
-
-        // Step-3 Install dependencies
-
-        if (terminalRef.current?.writeToTerminal) {
-          terminalRef.current.writeToTerminal(
-            "📦 Installing dependencies...\r\n"
-          );
+        write("📦 Installing dependencies...\r\n");
+        const install = await container.spawn("npm", ["install"]);
+        if (signal.aborted) {
+          install.kill();
+          return;
         }
+        process = install;
+        streamOutput(install);
 
-        const installProcess = await instance.spawn("npm", ["install"]);
-
-        installProcess.output.pipeTo(
-          new WritableStream({
-            write(data) {
-              if (terminalRef.current?.writeToTerminal) {
-                terminalRef.current.writeToTerminal(data);
-              }
-            },
-          })
-        );
-
-        const installExitCode = await installProcess.exit;
-
+        const installExitCode = await install.exit;
+        process = undefined;
+        if (signal.aborted) return;
         if (installExitCode !== 0) {
-          throw new Error(
-            `Failed to install dependencies. Exit code: ${installExitCode}`
-          );
+          throw new Error(`Failed to install dependencies. Exit code: ${installExitCode}`);
         }
 
-        if (terminalRef.current?.writeToTerminal) {
-          terminalRef.current.writeToTerminal(
-            "✅ Dependencies installed successfully\r\n"
-          );
-        }
-
-        setLoadingState((prev) => ({
-          ...prev,
-          installing: false,
-          starting: true,
-        }));
         setCurrentStep(4);
-
-        // STEP-4 Start The Server
-
-        if (terminalRef.current?.writeToTerminal) {
-          terminalRef.current.writeToTerminal(
-            "🚀 Starting development server...\r\n"
-          );
-        }
-
-        const startProcess = await instance.spawn("npm", ["run", "start"]);
-
-        instance.on("server-ready", (port: number, url: string) => {
-          if (terminalRef.current?.writeToTerminal) {
-            terminalRef.current.writeToTerminal(
-              `🌐 Server ready at ${url}\r\n`
-            );
-          }
+        write("🚀 Starting development server...\r\n");
+        let serverReady = false;
+        unsubscribe = container.on("server-ready", (_port, url) => {
+          if (signal.aborted) return;
+          serverReady = true;
+          write(`🌐 Server ready at ${url}\r\n`);
           setPreviewUrl(url);
-          setLoadingState((prev) => ({
-            ...prev,
-            starting: false,
-            ready: true,
-          }));
-          setIsSetupComplete(true);
-          setIsSetupInProgress(false);
         });
-
-        // Handle start process output - stream to terminal
-        startProcess.output.pipeTo(
-          new WritableStream({
-            write(data) {
-              if (terminalRef.current?.writeToTerminal) {
-                terminalRef.current.writeToTerminal(data);
-              }
-            },
-          })
-        );
-      } catch (err) {
-        console.error("Error setting up container:", err);
-        const errorMessage = err instanceof Error ? err.message : String(err);
-        if (terminalRef.current?.writeToTerminal) {
-          terminalRef.current.writeToTerminal(`❌ Error: ${errorMessage}\r\n`);
+        const server = await container.spawn("npm", ["run", "start"]);
+        if (signal.aborted) {
+          server.kill();
+          return;
         }
-        setSetupError(errorMessage);
-        setIsSetupInProgress(false);
-        setLoadingState({
-          transforming: false,
-          mounting: false,
-          installing: false,
-          starting: false,
-          ready: false,
-        });
+        process = server;
+        streamOutput(server);
+
+        const exitCode = await server.exit;
+        process = undefined;
+        if (!signal.aborted && !serverReady) {
+          throw new Error(`Development server exited before it was ready. Exit code: ${exitCode}`);
+        }
+      } catch (err) {
+        if (signal.aborted) return;
+        const message = err instanceof Error ? err.message : String(err);
+        write(`❌ Error: ${message}\r\n`);
+        setSetupError(message);
       }
     }
 
-    setupContainer();
-  }, [instance, templateData, isSetupComplete, isSetupInProgress]);
+    void setup(instance);
 
-  useEffect(() => {
-    return () => {};
-  }, []);
+    return () => {
+      controller.abort();
+      unsubscribe?.();
+      process?.kill();
+    };
+  }, [instance, templateData, isLoading, error, existingUrl]);
+
+  const url = existingUrl || previewUrl;
 
   if (isLoading) {
     return (
@@ -259,7 +141,7 @@ const WebContainerPreview = ({
     );
   }
 
-  if (error || setupError) {
+  if (error || (!existingUrl && setupError)) {
     return (
       <div className="h-full flex items-center justify-center">
         <div className="bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 p-6 rounded-lg max-w-md">
@@ -303,7 +185,7 @@ const WebContainerPreview = ({
 
   return (
     <div className="h-full w-full flex flex-col">
-      {!previewUrl ? (
+      {!url ? (
         <div className="h-full flex flex-col">
           <div className="w-full max-w-md p-6 m-5 rounded-lg bg-white dark:bg-zinc-800 shadow-sm mx-auto">
             <Progress
@@ -345,7 +227,7 @@ const WebContainerPreview = ({
         <div className="h-full flex flex-col">
           <div className="flex-1">
             <iframe
-              src={previewUrl}
+              src={url}
               className="w-full h-full border-none"
               title="WebContainer Preview"
             />
@@ -363,6 +245,6 @@ const WebContainerPreview = ({
       )}
     </div>
   );
-};
+}
 
 export default WebContainerPreview;

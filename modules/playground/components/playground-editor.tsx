@@ -1,10 +1,13 @@
 "use client"
 
-import { useRef, useEffect, useCallback } from "react"
-import Editor, { type Monaco } from "@monaco-editor/react"
-import { TemplateFile } from "../lib/path-to-json"
+import { useRef, useEffect, useCallback, useState } from "react"
+import Editor, { type Monaco, type OnMount } from "@monaco-editor/react"
+import type { IDisposable, languages } from "monaco-editor"
+import type { TemplateFile } from "../lib/path-to-json"
 import { configureMonaco, defaultEditorOptions, getEditorLanguage } from "../lib/editor-config"
 
+
+type CodeEditor = Parameters<OnMount>[0]
 
 interface PlaygroundEditorProps {
   activeFile: TemplateFile | undefined
@@ -13,9 +16,9 @@ interface PlaygroundEditorProps {
   suggestion: string | null
   suggestionLoading: boolean
   suggestionPosition: { line: number; column: number } | null
-  onAcceptSuggestion: (editor: any, monaco: any) => void
-  onRejectSuggestion: (editor: any) => void
-  onTriggerSuggestion: (type: string, editor: any) => void
+  onAcceptSuggestion: (editor: CodeEditor, monaco: Monaco) => void
+  onRejectSuggestion: (editor: CodeEditor) => void
+  onTriggerSuggestion: (type: string, editor: CodeEditor) => void
 }
 
 export const PlaygroundEditor = ({
@@ -29,9 +32,9 @@ export const PlaygroundEditor = ({
   onRejectSuggestion,
   onTriggerSuggestion,
 }: PlaygroundEditorProps) => {
-  const editorRef = useRef<any>(null)
+  const editorRef = useRef<CodeEditor>(null)
   const monacoRef = useRef<Monaco | null>(null)
-  const inlineCompletionProviderRef = useRef<any>(null)
+  const inlineCompletionProviderRef = useRef<IDisposable>(null)
   const currentSuggestionRef = useRef<{
     text: string
     position: { line: number; column: number }
@@ -40,16 +43,20 @@ export const PlaygroundEditor = ({
   const isAcceptingSuggestionRef = useRef(false)
   const suggestionAcceptedRef = useRef(false)
   const suggestionTimeoutRef = useRef<NodeJS.Timeout | null>(null)
-  const tabCommandRef = useRef<any>(null)
+  const [visibleSuggestion, setVisibleSuggestion] = useState<{
+    text: string
+    position: PlaygroundEditorProps["suggestionPosition"]
+    file: PlaygroundEditorProps["activeFile"]
+  } | null>(null)
 
   // Generate unique ID for each suggestion
   const generateSuggestionId = () => `suggestion-${Date.now()}-${Math.random()}`
 
   // Create inline completion provider
   const createInlineCompletionProvider = useCallback(
-    (monaco: Monaco) => {
+    (monaco: Monaco): languages.InlineCompletionsProvider => {
       return {
-        provideInlineCompletions: async (model: any, position: any, context: any, token: any) => {
+        provideInlineCompletions: (model, position) => {
           console.log("provideInlineCompletions called", {
             hasSuggestion: !!suggestion,
             hasPosition: !!suggestionPosition,
@@ -88,6 +95,9 @@ export const PlaygroundEditor = ({
             return { items: [] }
           }
 
+          if (model !== editorRef.current?.getModel()) return { items: [] }
+
+          setVisibleSuggestion({ text: suggestion, position: suggestionPosition, file: activeFile })
           const suggestionId = generateSuggestionId()
           currentSuggestionRef.current = {
             text: suggestion,
@@ -110,29 +120,21 @@ export const PlaygroundEditor = ({
                   suggestionPosition.line,
                   suggestionPosition.column,
                 ),
-                kind: monaco.languages.CompletionItemKind.Snippet,
-                label: "AI Suggestion",
-                detail: "AI-generated code suggestion",
-                documentation: "Press Tab to accept",
-                sortText: "0000", // High priority
-                filterText: "",
-                insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
               },
             ],
           }
         },
-        freeInlineCompletions: (completions: any) => {
-          console.log("freeInlineCompletions called")
-        },
+        disposeInlineCompletions: () => {},
       }
     },
-    [suggestion, suggestionPosition],
+    [activeFile, suggestion, suggestionPosition],
   )
 
   // Clear current suggestion
   const clearCurrentSuggestion = useCallback(() => {
     console.log("Clearing current suggestion")
     currentSuggestionRef.current = null
+    setVisibleSuggestion(null)
     suggestionAcceptedRef.current = false
     if (editorRef.current) {
       editorRef.current.trigger("ai", "editor.action.inlineSuggest.hide", null)
@@ -180,6 +182,7 @@ export const PlaygroundEditor = ({
 
       // Verify we're still at the suggestion position
       if (
+        !currentPosition ||
         currentPosition.lineNumber !== suggestionPos.line ||
         currentPosition.column < suggestionPos.column ||
         currentPosition.column > suggestionPos.column + 5
@@ -246,6 +249,7 @@ export const PlaygroundEditor = ({
     const suggestion = currentSuggestionRef.current
 
     return (
+      position !== null &&
       position.lineNumber === suggestion.position.line &&
       position.column >= suggestion.position.column &&
       position.column <= suggestion.position.column + 2
@@ -281,6 +285,8 @@ export const PlaygroundEditor = ({
     // Clear current suggestion reference
     currentSuggestionRef.current = null
 
+    let triggerTimeout: ReturnType<typeof setTimeout> | undefined
+
     // Register new provider if we have a suggestion
     if (suggestion && suggestionPosition) {
       console.log("Registering new inline completion provider")
@@ -291,7 +297,7 @@ export const PlaygroundEditor = ({
       inlineCompletionProviderRef.current = monaco.languages.registerInlineCompletionsProvider(language, provider)
 
       // Small delay to ensure editor is ready, then trigger suggestions
-      setTimeout(() => {
+      triggerTimeout = setTimeout(() => {
         if (editorRef.current && !isAcceptingSuggestionRef.current && !suggestionAcceptedRef.current) {
           console.log("Triggering inline suggestions")
           editor.trigger("ai", "editor.action.inlineSuggest.trigger", null)
@@ -300,6 +306,7 @@ export const PlaygroundEditor = ({
     }
 
     return () => {
+      clearTimeout(triggerTimeout)
       if (inlineCompletionProviderRef.current) {
         inlineCompletionProviderRef.current.dispose()
         inlineCompletionProviderRef.current = null
@@ -307,7 +314,7 @@ export const PlaygroundEditor = ({
     }
   }, [suggestion, suggestionPosition, activeFile, createInlineCompletionProvider])
 
-  const handleEditorDidMount = (editor: any, monaco: Monaco) => {
+  const handleEditorDidMount = (editor: CodeEditor, monaco: Monaco) => {
     editorRef.current = editor
     monacoRef.current = monaco
     console.log("Editor instance mounted:", !!editorRef.current)
@@ -345,11 +352,7 @@ export const PlaygroundEditor = ({
     })
 
     // CRITICAL: Override Tab key with high priority and prevent default Monaco behavior
-    if (tabCommandRef.current) {
-      tabCommandRef.current.dispose()
-    }
-
-    tabCommandRef.current = editor.addCommand(
+    editor.addCommand(
       monaco.KeyCode.Tab,
       () => {
         console.log("TAB PRESSED", {
@@ -401,7 +404,7 @@ export const PlaygroundEditor = ({
     })
 
     // Listen for cursor position changes to hide suggestions when moving away
-    editor.onDidChangeCursorPosition((e: any) => {
+    editor.onDidChangeCursorPosition((e) => {
       if (isAcceptingSuggestionRef.current) return
 
       const newPosition = e.position
@@ -437,7 +440,7 @@ export const PlaygroundEditor = ({
     })
 
     // Listen for content changes to detect manual typing over suggestions
-    editor.onDidChangeModelContent((e: any) => {
+    editor.onDidChangeModelContent((e) => {
       if (isAcceptingSuggestionRef.current) return
 
       // If user types while there's a suggestion, clear it (unless it's our insertion)
@@ -481,26 +484,7 @@ export const PlaygroundEditor = ({
         }
       }
     })
-
-    updateEditorLanguage()
   }
-
-  const updateEditorLanguage = () => {
-    if (!activeFile || !monacoRef.current || !editorRef.current) return
-    const model = editorRef.current.getModel()
-    if (!model) return
-
-    const language = getEditorLanguage(activeFile.fileExtension || "")
-    try {
-      monacoRef.current.editor.setModelLanguage(model, language)
-    } catch (error) {
-      console.warn("Failed to set editor language:", error)
-    }
-  }
-
-  useEffect(() => {
-    updateEditorLanguage()
-  }, [activeFile])
 
   // Cleanup on unmount
   useEffect(() => {
@@ -511,10 +495,6 @@ export const PlaygroundEditor = ({
       if (inlineCompletionProviderRef.current) {
         inlineCompletionProviderRef.current.dispose()
         inlineCompletionProviderRef.current = null
-      }
-      if (tabCommandRef.current) {
-        tabCommandRef.current.dispose()
-        tabCommandRef.current = null
       }
     }
   }, [])
@@ -530,7 +510,11 @@ export const PlaygroundEditor = ({
       )}
 
       {/* Active suggestion indicator */}
-      {currentSuggestionRef.current && !suggestionLoading && (
+      {visibleSuggestion &&
+        visibleSuggestion.text === suggestion &&
+        visibleSuggestion.position === suggestionPosition &&
+        visibleSuggestion.file === activeFile &&
+        !suggestionLoading && (
         <div className="absolute top-2 right-2 z-10 bg-green-100 dark:bg-green-900 px-2 py-1 rounded text-xs text-green-700 dark:text-green-300 flex items-center gap-1">
           <div className="w-2 h-2 bg-green-500 rounded-full"></div>
           Press Tab to accept
@@ -543,7 +527,6 @@ export const PlaygroundEditor = ({
         onChange={(value) => onContentChange(value || "")}
         onMount={handleEditorDidMount}
         language={activeFile ? getEditorLanguage(activeFile.fileExtension || "") : "plaintext"}
-        // @ts-ignore
         options={defaultEditorOptions}
       />
     </div>

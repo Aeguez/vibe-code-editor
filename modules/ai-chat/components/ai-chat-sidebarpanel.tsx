@@ -47,7 +47,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import "katex/dist/katex.min.css";
 import Image from "next/image";
-import Stream from "stream";
 
 interface ChatMessage {
     role: "user" | "assistant";
@@ -352,7 +351,11 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
                         {/* Enhanced Controls */}
                         <Tabs
                             value={chatMode}
-                            onValueChange={(value) => setChatMode(value as any)}
+                            onValueChange={(value) => {
+                                if (value === "chat" || value === "review" || value === "fix" || value === "optimize") {
+                                    setChatMode(value);
+                                }
+                            }}
                             className="px-6"
                         >
                             <div className="flex items-center justify-between mb-4">
@@ -608,7 +611,8 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
                                     onChange={(e) => setInput(e.target.value)}
                                     onKeyDown={(e) => {
                                         if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-                                            handleSendMessage(e as any);
+                                            e.preventDefault();
+                                            e.currentTarget.form?.requestSubmit();
                                         }
                                     }}
                                     disabled={isLoading}
