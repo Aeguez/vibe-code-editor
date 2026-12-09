@@ -1,12 +1,7 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { WebContainer } from "@webcontainer/api";
-import { TemplateFolder } from "@/modules/playground/lib/path-to-json";
 
-interface UseWebContainerProps {
-  templateData: TemplateFolder;
-}
-
-interface UseWebContaierReturn {
+interface UseWebContainerReturn {
   serverUrl: string | null;
   isLoading: boolean;
   error: string | null;
@@ -15,23 +10,28 @@ interface UseWebContaierReturn {
   destory: () => void;
 }
 
-export const useWebContainer = ({
-  templateData,
-}: UseWebContainerProps): UseWebContaierReturn => {
+export const useWebContainer = (): UseWebContainerReturn => {
   const [serverUrl, setServerUrl] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [instance, setInstance] = useState<WebContainer | null>(null);
+
+  const liveInstance = useRef<WebContainer | null>(null);
 
   useEffect(() => {
     let mounted = true;
 
     async function initializeWebContainer() {
       try {
+        if (!mounted) return;
         const webcontainerInstance = await WebContainer.boot();
 
-        if (!mounted) return;
+        if (!mounted) {
+          webcontainerInstance.teardown();
+          return;
+        }
 
+        liveInstance.current = webcontainerInstance;
         setInstance(webcontainerInstance);
         setIsLoading(false);
       } catch (error) {
@@ -47,13 +47,12 @@ export const useWebContainer = ({
       }
     }
 
-    initializeWebContainer();
+    queueMicrotask(() => void initializeWebContainer());
 
     return () => {
       mounted = false;
-      if (instance) {
-        instance.teardown();
-      }
+      liveInstance.current?.teardown();
+      liveInstance.current = null;
     };
   }, []);
 
@@ -82,13 +81,12 @@ export const useWebContainer = ({
     [instance]
   );
 
-  const destory = useCallback(()=>{
-    if(instance){
-        instance.teardown()
-        setInstance(null);
-        setServerUrl(null)
-    }
-  },[instance])
+  const destory = useCallback(() => {
+    liveInstance.current?.teardown();
+    liveInstance.current = null;
+    setInstance(null);
+    setServerUrl(null);
+  }, []);
 
-  return {serverUrl , isLoading , error , instance , writeFileSync , destory}
+  return { serverUrl, isLoading, error, instance, writeFileSync, destory };
 };
