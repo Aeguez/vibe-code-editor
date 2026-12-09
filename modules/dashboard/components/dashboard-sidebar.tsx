@@ -106,10 +106,10 @@ export function DashboardSidebar({ initialPlaygroundData }: { initialPlaygroundD
                   return (
                     <SidebarMenuItem key={playground.id}>
                       <SidebarMenuButton
-                        render={<Link href={`/playground/${playground.id}`}>
+                        render={<a href={`/playground/${playground.id}`}>
                           {IconComponent && <IconComponent className="h-4 w-4" />}
                           <span>{playground.name}</span>
-                        </Link>}
+                        </a>}
                         isActive={pathname === `/playground/${playground.id}`}
                         tooltip={playground.name} />
                     </SidebarMenuItem>
@@ -136,10 +136,10 @@ export function DashboardSidebar({ initialPlaygroundData }: { initialPlaygroundD
                   return (
                     <SidebarMenuItem key={playground.id}>
                       <SidebarMenuButton
-                        render={<Link href={`/playground/${playground.id}`}>
+                        render={<a href={`/playground/${playground.id}`}>
                           {IconComponent && <IconComponent className="h-4 w-4" />}
                           <span>{playground.name}</span>
-                        </Link>}
+                        </a>}
                         isActive={pathname === `/playground/${playground.id}`}
                         tooltip={playground.name} />
                     </SidebarMenuItem>

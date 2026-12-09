@@ -1,10 +1,15 @@
 import Link from "next/link";
 import Image from "next/image";
+import { cacheLife } from "next/cache";
 
+async function getCopyrightYear() {
+  "use cache";
+  cacheLife("days");
+  return new Date().getFullYear();
+}
 
-
-
-export function Footer() {
+export async function Footer() {
+  const copyrightYear = await getCopyrightYear();
   const socialLinks = [
     {
       href: "#",
@@ -33,7 +38,7 @@ export function Footer() {
 
         {/* Copyright Notice */}
         <p className="text-sm text-zinc-500 dark:text-zinc-400">
-          &copy; {new Date().getFullYear()} Codesnippet. All rights reserved.
+          &copy; {copyrightYear} Codesnippet. All rights reserved.
         </p>
       </div>
     </footer>

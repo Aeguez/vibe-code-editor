@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button"
 // import { createPlayground } from "@/features/playground/actions";
 import { Plus } from 'lucide-react'
 import Image from "next/image"
-import { useRouter } from "next/navigation";
 import { useState } from "react"
 import { toast } from "sonner";
 import TemplateSelectingModal from "./template-selecting-modal";
@@ -13,7 +12,6 @@ import { createPlayground } from "../actions";
 
 const AddNewButton = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const router = useRouter()
 
 
   const handleSubmit = async (data:{
@@ -25,7 +23,9 @@ const AddNewButton = () => {
       const playground = await createPlayground(data);
       toast.success("Playground created successfully");
       setIsModalOpen(false);
-      router.push(`/playground/${playground.id}`);
+      // A document navigation applies the playground's isolation headers.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.assign(`/playground/${playground.id}`);
     } catch {
       toast.error("Failed to create playground");
     }
