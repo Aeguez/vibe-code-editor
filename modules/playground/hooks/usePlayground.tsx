@@ -23,8 +23,8 @@ export const usePlayground = (id: string): UsePlaygroundReturn => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadPlayground = useCallback(async () => {
-    if (!id) return;
+  const loadPlayground = useCallback(async (signal?: AbortSignal) => {
+    if (!id || signal?.aborted) return;
 
     try {
       setIsLoading(true);
@@ -32,6 +32,7 @@ export const usePlayground = (id: string): UsePlaygroundReturn => {
 
       const data = await getPlaygroundById(id);
 
+      if (signal?.aborted) return;
       if (!data) throw new Error("Playground not found.");
       setPlaygroundData(data);
       const rawContent = data.templateFiles[0]?.content;
@@ -45,11 +46,12 @@ export const usePlayground = (id: string): UsePlaygroundReturn => {
 
       //   load template from api if not in saved content
 
-      const res = await fetch(`/api/template/${id}`);
+      const res = await fetch(`/api/template/${id}`, { signal });
 
       if (!res.ok) throw new Error(`Failed to load template: ${res.status}`);
 
       const templateRes = await res.json();
+      if (signal?.aborted) return;
 
       if (templateRes.templateJson && Array.isArray(templateRes.templateJson)) {
         setTemplateData({
@@ -66,11 +68,12 @@ export const usePlayground = (id: string): UsePlaygroundReturn => {
       }
       toast.success("Template loaded successfully");
     } catch (error) {
+      if (signal?.aborted) return;
       console.error("Error loading playground:", error);
       setError("Failed to load playground data");
       toast.error("Failed to load playground data");
     } finally {
-      setIsLoading(false);
+      if (!signal?.aborted) setIsLoading(false);
     }
   }, [id]);
 
@@ -89,9 +92,11 @@ export const usePlayground = (id: string): UsePlaygroundReturn => {
   },[id])
 
 
-  useEffect(()=>{
-    loadPlayground()
-  },[loadPlayground])
+  useEffect(() => {
+    const controller = new AbortController();
+    queueMicrotask(() => void loadPlayground(controller.signal));
+    return () => controller.abort();
+  }, [loadPlayground]);
 
     return {
     playgroundData,

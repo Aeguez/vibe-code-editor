@@ -1,7 +1,8 @@
 import { create } from "zustand";
 import { toast } from "sonner";
 
-import { TemplateFile, TemplateFolder } from "../lib/path-to-json";
+import type { WebContainer } from "@webcontainer/api";
+import type { TemplateFile, TemplateFolder } from "../lib/path-to-json";
 
 import { generateFileId } from "../lib";
 
@@ -36,14 +37,14 @@ interface FileExplorerState {
     newFile: TemplateFile,
     parentPath: string,
     writeFileSync: (filePath: string, content: string) => Promise<void>,
-    instance: any,
+    instance: WebContainer | null,
     saveTemplateData: (data: TemplateFolder) => Promise<void>
   ) => Promise<void>;
 
   handleAddFolder: (
     newFolder: TemplateFolder, 
     parentPath: string, 
-    instance: any, 
+    instance: WebContainer | null,
     saveTemplateData: (data: TemplateFolder) => Promise<void>
   ) => Promise<void>;
 
@@ -74,7 +75,6 @@ interface FileExplorerState {
   updateFileContent: (fileId: string, content: string) => void;
 }
 
-// @ts-ignore
 export const useFileExplorer = create<FileExplorerState>((set, get) => ({
   templateData: null,
   playgroundId: "",
@@ -176,7 +176,7 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
       await saveTemplateData(updatedTemplateData);
 
       // Sync with web container
-      if (writeFileSync) {
+      if (instance) {
         const filePath = parentPath
           ? `${parentPath}/${newFile.filename}.${newFile.fileExtension}`
           : `${newFile.filename}.${newFile.fileExtension}`;
