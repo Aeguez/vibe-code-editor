@@ -50,6 +50,8 @@ interface TemplateOption {
   category: "frontend" | "backend" | "fullstack";
 }
 
+const availableTemplateIds = new Set(["react", "express"]);
+
 const templates: TemplateOption[] = [
   {
     id: "react",
@@ -161,7 +163,7 @@ const TemplateSelectionModal = ({
   });
 
   const handleSelectTemplate = (templateId: string) => {
-    setSelectedTemplate(templateId);
+    if (availableTemplateIds.has(templateId)) setSelectedTemplate(templateId);
   };
 
   const handleContinue = () => {
@@ -289,13 +291,15 @@ const TemplateSelectionModal = ({
                     filteredTemplates.map((template) => (
                       <div
                         key={template.id}
-                        className={`relative flex p-6 border rounded-lg cursor-pointer transition-all duration-300 hover:scale-[1.02]
+                        className={`relative flex p-6 border rounded-lg transition-all duration-300
                           ${
-                            selectedTemplate === template.id
+                            !availableTemplateIds.has(template.id)
+                              ? "cursor-not-allowed opacity-60"
+                              : selectedTemplate === template.id
                               ? "border-[#E93F3F]  shadow-[0_0_0_1px_#E93F3F,0_8px_20px_rgba(233,63,63,0.15)]"
                               : "hover:border-[#E93F3F] shadow-[0_2px_8px_rgba(0,0,0,0.05)] hover:shadow-[0_8px_20px_rgba(0,0,0,0.1)]"
                           }
-                          
+                          ${availableTemplateIds.has(template.id) ? "cursor-pointer hover:scale-[1.02]" : ""}
                           `}
                         onClick={() => handleSelectTemplate(template.id)}
                       >
@@ -350,6 +354,9 @@ const TemplateSelectionModal = ({
                             <p className="text-sm text-muted-foreground mb-3">
                               {template.description}
                             </p>
+                            {!availableTemplateIds.has(template.id) && (
+                              <p className="mb-3 text-sm font-medium">Starter coming soon</p>
+                            )}
 
                             <div className="flex flex-wrap gap-2 mt-auto">
                               {template.tags.map((tag) => (
@@ -367,6 +374,7 @@ const TemplateSelectionModal = ({
                         <RadioGroupItem
                           value={template.id}
                           id={template.id}
+                          disabled={!availableTemplateIds.has(template.id)}
                           className="sr-only"
                         />
                       </div>

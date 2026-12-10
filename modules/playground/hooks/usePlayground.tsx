@@ -48,7 +48,10 @@ export const usePlayground = (id: string): UsePlaygroundReturn => {
 
       const res = await fetch(`/api/template/${id}`, { signal });
 
-      if (!res.ok) throw new Error(`Failed to load template: ${res.status}`);
+      if (!res.ok) {
+        const body: { error?: string } | null = await res.json().catch(() => null);
+        throw new Error(body?.error || `Failed to load template: ${res.status}`);
+      }
 
       const templateRes = await res.json();
       if (signal?.aborted) return;
@@ -70,7 +73,7 @@ export const usePlayground = (id: string): UsePlaygroundReturn => {
     } catch (error) {
       if (signal?.aborted) return;
       console.error("Error loading playground:", error);
-      setError("Failed to load playground data");
+      setError(error instanceof Error ? error.message : "Failed to load playground data");
       toast.error("Failed to load playground data");
     } finally {
       if (!signal?.aborted) setIsLoading(false);
