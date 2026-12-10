@@ -16,6 +16,9 @@ const nextConfig: NextConfig = {
     agentFeedback: true,
   },
   cacheComponents: true,
+  outputFileTracingIncludes: {
+    "/api/template/*": ["./vibecode-starters/**/*"],
+  },
   partialPrefetching: true,
   serverExternalPackages: ["@prisma/orm-mongo"],
   turbopack: {

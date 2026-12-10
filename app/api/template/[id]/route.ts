@@ -40,7 +40,10 @@ export async function GET(
       throw error;
     });
     if (!starter?.isDirectory()) {
-      return Response.json({ error: "Starter files are unavailable" }, { status: 404 });
+      return Response.json(
+        { error: `The ${playground.template} starter files are unavailable.` },
+        { status: 404 },
+      );
     }
 
     const templateJson = await scanTemplateDirectory(directory);
