@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import type { Monaco, OnMount } from "@monaco-editor/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -49,7 +50,7 @@ export const useAISuggestions = (): UseAISuggestionsReturn => {
     setState((previous) => ({ ...previous, isEnabled: nextEnabled }));
   }, [clearSuggestion]);
 
-  const fetchSuggestion = useCallback(async (type: string, editor: CodeEditor) => {
+  const fetchSuggestion = useCallback(async (_type: string, editor: CodeEditor) => {
     const model = editor.getModel();
     const cursor = editor.getPosition();
     if (!enabled.current || !model || !cursor) return;
@@ -61,21 +62,25 @@ export const useAISuggestions = (): UseAISuggestionsReturn => {
     setState((previous) => ({ ...previous, suggestion: null, position: null, isLoading: true }));
 
     try {
+      const offset = model.getOffsetAt(cursor);
+      const code = model.getValue();
       const response = await fetch("/api/code-completion", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: controller.signal,
         body: JSON.stringify({
-          fileContent: model.getValue(),
-          cursorLine: cursor.lineNumber - 1,
-          cursorColumn: cursor.column - 1,
-          suggestionType: type,
+          before: code.slice(Math.max(0, offset - 4000), offset),
+          after: code.slice(offset, offset + 1500),
+          language: model.getLanguageId(),
         }),
       });
-      if (!response.ok) throw new Error(`API responded with status ${response.status}`);
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || "AI completion unavailable.");
+      }
 
       const data: { suggestion?: unknown } = await response.json();
-      const suggestion = typeof data.suggestion === "string" ? data.suggestion.trim() : "";
+      const suggestion = typeof data.suggestion === "string" ? data.suggestion : "";
       const currentCursor = editor.getPosition();
       if (
         controller.signal.aborted ||
@@ -92,7 +97,7 @@ export const useAISuggestions = (): UseAISuggestionsReturn => {
         position: { line: cursor.lineNumber, column: cursor.column },
       }));
     } catch (error) {
-      if (!controller.signal.aborted) console.error("Error fetching code suggestion:", error);
+      if (!controller.signal.aborted) toast.error(error instanceof Error ? error.message : "AI completion unavailable.");
     } finally {
       if (request.current === controller) {
         request.current = null;

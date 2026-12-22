@@ -33,15 +33,7 @@ export function findFilePath(
  * @returns A unique file identifier including full path
  */
 export const generateFileId = (file: TemplateFile, rootFolder: TemplateFolder): string => {
-  // Find the file's path in the folder structure
-  const path = findFilePath(file, rootFolder)?.replace(/^\/+/, '') || '';
-  
-  // Handle empty/undefined file extension
-  const extension = file.fileExtension?.trim();
-  const extensionSuffix = extension ? `.${extension}` : '';
-
-  // Combine path and filename
-  return path
-    ? `${path}/${file.filename}${extensionSuffix}`
-    : `${file.filename}${extensionSuffix}`;
-}
+  // findFilePath already includes the filename and extension.
+  const extension = file.fileExtension ? `.${file.fileExtension}` : "";
+  return findFilePath(file, rootFolder) ?? `${file.filename}${extension}`;
+};

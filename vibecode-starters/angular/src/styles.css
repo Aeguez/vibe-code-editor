@@ -1,0 +1,30 @@
+body {
+  margin: 0;
+  background: #f3f5fa;
+  color: #182236;
+  font:
+    1rem system-ui,
+    sans-serif;
+}
+main {
+  margin: 15vh auto;
+  width: min(80%, 24rem);
+  padding: 2rem 1rem;
+  text-align: center;
+  background: white;
+  border-radius: 1.5rem;
+  box-shadow: 0 12px 36px #18223610;
+}
+p {
+  color: #525e72;
+}
+button {
+  margin-top: 1rem;
+  padding: 0.8rem 1.4rem;
+  border: 0;
+  border-radius: 0.75rem;
+  font: inherit;
+  background: #be185d;
+  color: white;
+  cursor: pointer;
+}

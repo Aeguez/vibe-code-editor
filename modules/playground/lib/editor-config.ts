@@ -14,6 +14,7 @@ export const getEditorLanguage = (fileExtension: string): string => {
     // Web languages
     json: "json",
     html: "html",
+    vue: "html",
     htm: "html",
     css: "css",
     scss: "scss",
@@ -52,7 +53,14 @@ export const getEditorLanguage = (fileExtension: string): string => {
   return languageMap[extension] || "plaintext";
 };
 
-export const configureMonaco = (monaco: Monaco) => {
+// The loader can supply either the top-level or legacy language namespace.
+export function editorTypeScript(monaco: Monaco) {
+  const api = monaco as typeof import("monaco-editor");
+  return api.typescript ?? (monaco.languages.typescript as unknown as typeof api.typescript);
+}
+
+export const configureMonaco = (monaco: Monaco, template?: string) => {
+  const ts = editorTypeScript(monaco);
   // Define a beautiful modern dark theme
   monaco.editor.defineTheme("modern-dark", {
     base: "vs-dark",
@@ -125,6 +133,8 @@ export const configureMonaco = (monaco: Monaco) => {
       
       // Error/Warning
       { token: "invalid", foreground: "F44747", fontStyle: "underline" },
+      // Monaco's TypeScript tokenizer falls back to invalid.ts for decorator @.
+      ...(template === "ANGULAR" ? [{ token: "invalid.ts", foreground: "C586C0", fontStyle: "" }] : []),
       { token: "invalid.deprecated", foreground: "D4D4D4", fontStyle: "strikethrough" },
     ],
     colors: {
@@ -219,46 +229,44 @@ export const configureMonaco = (monaco: Monaco) => {
     },
   });
 
-  // Set the theme
-  monaco.editor.setTheme("modern-dark");
+  ts.typescriptDefaults.setEagerModelSync(true);
   
   // Configure additional editor settings
-  monaco.languages.typescript.javascriptDefaults.setDiagnosticsOptions({
+  ts.javascriptDefaults.setDiagnosticsOptions({
     noSemanticValidation: false,
     noSyntaxValidation: false,
   });
   
-  monaco.languages.typescript.typescriptDefaults.setDiagnosticsOptions({
+  ts.typescriptDefaults.setDiagnosticsOptions({
     noSemanticValidation: false,
     noSyntaxValidation: false,
   });
 
   // Set compiler options for better IntelliSense
-  monaco.languages.typescript.javascriptDefaults.setCompilerOptions({
-    target: monaco.languages.typescript.ScriptTarget.Latest,
+  ts.javascriptDefaults.setCompilerOptions({
+    target: ts.ScriptTarget.Latest,
     allowNonTsExtensions: true,
-    moduleResolution: monaco.languages.typescript.ModuleResolutionKind.NodeJs,
-    module: monaco.languages.typescript.ModuleKind.CommonJS,
+    moduleResolution: ts.ModuleResolutionKind.NodeJs,
+    module: ts.ModuleKind.CommonJS,
     noEmit: true,
     esModuleInterop: true,
-    jsx: monaco.languages.typescript.JsxEmit.React,
-    reactNamespace: "React",
+    jsx: ts.JsxEmit.ReactJSX,
     allowJs: true,
-    typeRoots: ["node_modules/@types"],
+    typeRoots: ["file:///node_modules/@types"],
   });
 
-  monaco.languages.typescript.typescriptDefaults.setCompilerOptions({
-    target: monaco.languages.typescript.ScriptTarget.Latest,
+  ts.typescriptDefaults.setCompilerOptions({
+    experimentalDecorators: template === "ANGULAR",
+    target: ts.ScriptTarget.Latest,
     allowNonTsExtensions: true,
-    moduleResolution: monaco.languages.typescript.ModuleResolutionKind.NodeJs,
-    module: monaco.languages.typescript.ModuleKind.CommonJS,
+    moduleResolution: ts.ModuleResolutionKind.NodeJs,
+    module: ts.ModuleKind.CommonJS,
     noEmit: true,
     esModuleInterop: true,
     allowSyntheticDefaultImports: true,
-    jsx: monaco.languages.typescript.JsxEmit.React,
-    reactNamespace: "React",
+    jsx: ts.JsxEmit.ReactJSX,
     allowJs: true,
-    typeRoots: ["node_modules/@types"],
+    typeRoots: ["file:///node_modules/@types"],
   });
 };
 
@@ -356,8 +364,10 @@ export const defaultEditorOptions: import("monaco-editor").editor.IStandaloneEdi
     seedSearchStringFromSelection: "always"
   },
   
-  // Hover
+  // Keep diagnostics clear of the clipped, resizable editor pane.
+  fixedOverflowWidgets: true,
   hover: {
+    above: false,
     enabled: "on",
     delay: 300,
     sticky: true

@@ -1,0 +1,17 @@
+{
+  "name": "hono-starter",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "npm run build && node dist/index.js",
+    "build": "tsc"
+  },
+  "dependencies": {
+    "hono": "^4.10.0",
+    "@hono/node-server": "^1.19.0"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.3",
+    "@types/node": "^22"
+  }
+}

@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuGroup,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
@@ -22,11 +22,9 @@ import {
 } from "lucide-react";
 import React from "react";
 import { cn } from "@/lib/utils";
-import { AIChatSidePanel } from "@/modules/ai-chat/components/ai-chat-sidebarpanel";
-
-
 
 interface ToggleAIProps {
+  onOpenChat: () => void;
   isEnabled: boolean;
   onToggle: (value: boolean) => void;
 
@@ -36,6 +34,7 @@ interface ToggleAIProps {
 }
 
 const ToggleAI: React.FC<ToggleAIProps> = ({
+  onOpenChat,
   isEnabled,
   onToggle,
 
@@ -43,7 +42,6 @@ const ToggleAI: React.FC<ToggleAIProps> = ({
   loadingProgress = 0,
   activeFeature,
 }) => {
-  const [isChatOpen, setIsChatOpen] = useState(false);
 
   return (
     <>
@@ -58,7 +56,6 @@ const ToggleAI: React.FC<ToggleAIProps> = ({
                 : "bg-background hover:bg-accent text-foreground border-border",
               suggestionLoading && "opacity-75"
             )}
-            onClick={(e) => e.preventDefault()}
           >
             {suggestionLoading ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -73,99 +70,95 @@ const ToggleAI: React.FC<ToggleAIProps> = ({
             )}
           </Button>} />
         <DropdownMenuContent align="end" className="w-72">
-          <DropdownMenuLabel className="flex items-center justify-between py-2">
-            <div className="flex items-center gap-2">
-              <Bot className="h-4 w-4 text-muted-foreground" />
-              <span className="text-sm font-medium">AI Assistant</span>
-            </div>
-            <Badge
-              variant="outline"
-              className={cn(
-                "text-xs",
-                isEnabled
-                  ? "bg-zinc-900 text-zinc-50 border-zinc-800 dark:bg-zinc-50 dark:text-zinc-900 dark:border-zinc-200"
-                  : "bg-muted text-muted-foreground"
-              )}
-            >
-              {isEnabled ? "Active" : "Inactive"}
-            </Badge>
-          </DropdownMenuLabel>
-
-          {suggestionLoading && activeFeature && (
-            <div className="px-3 pb-3">
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span>{activeFeature}</span>
-                  <span>{Math.round(loadingProgress)}%</span>
-                </div>
-                <Progress
-                  value={loadingProgress}
-                  className="h-1.5"
-                />
+          <DropdownMenuGroup>
+            <DropdownMenuLabel className="flex items-center justify-between py-2">
+              <div className="flex items-center gap-2">
+                <Bot className="h-4 w-4 text-muted-foreground" />
+                <span className="text-sm font-medium">AI Assistant</span>
               </div>
-            </div>
-          )}
-
-          <DropdownMenuSeparator />
-
-          <DropdownMenuItem
-            onClick={() => onToggle(!isEnabled)}
-            className="py-2.5 cursor-pointer"
-          >
-            <div className="flex items-center justify-between w-full">
-              <div className="flex items-center gap-3">
-                {isEnabled ? (
-                  <Power className="h-4 w-4 text-muted-foreground" />
-                ) : (
-                  <PowerOff className="h-4 w-4 text-muted-foreground" />
+              <Badge
+                variant="outline"
+                className={cn(
+                  "text-xs",
+                  isEnabled
+                    ? "bg-zinc-900 text-zinc-50 border-zinc-800 dark:bg-zinc-50 dark:text-zinc-900 dark:border-zinc-200"
+                    : "bg-muted text-muted-foreground"
                 )}
-                <div>
-                  <div className="text-sm font-medium">
-                    {isEnabled ? "Disable" : "Enable"} AI
+              >
+                {isEnabled ? "Active" : "Inactive"}
+              </Badge>
+            </DropdownMenuLabel>
+
+            {suggestionLoading && activeFeature && (
+              <div className="px-3 pb-3">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <span>{activeFeature}</span>
+                    <span>{Math.round(loadingProgress)}%</span>
                   </div>
-                  <div className="text-xs text-muted-foreground">
-                    Toggle AI assistance
-                  </div>
+                  <Progress
+                    value={loadingProgress}
+                    className="h-1.5"
+                  />
                 </div>
               </div>
-              <div className={cn(
-                "w-8 h-4 rounded-full border transition-all duration-200 relative",
-                isEnabled
-                  ? "bg-zinc-900 border-zinc-900 dark:bg-zinc-50 dark:border-zinc-50"
-                  : "bg-muted border-border"
-              )}>
+            )}
+
+            <DropdownMenuSeparator />
+
+            <DropdownMenuItem
+              onClick={() => onToggle(!isEnabled)}
+              className="py-2.5 cursor-pointer"
+            >
+              <div className="flex items-center justify-between w-full">
+                <div className="flex items-center gap-3">
+                  {isEnabled ? (
+                    <Power className="h-4 w-4 text-muted-foreground" />
+                  ) : (
+                    <PowerOff className="h-4 w-4 text-muted-foreground" />
+                  )}
+                  <div>
+                    <div className="text-sm font-medium">
+                      {isEnabled ? "Disable" : "Enable"} completions
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      Ctrl/Cmd + Space sends nearby code to OpenAI
+                    </div>
+                  </div>
+                </div>
                 <div className={cn(
-                  "w-3 h-3 rounded-full bg-background transition-all duration-200 absolute top-0.5",
-                  isEnabled ? "left-4" : "left-0.5"
-                )} />
-              </div>
-            </div>
-          </DropdownMenuItem>
-
-          <DropdownMenuSeparator />
-
-          <DropdownMenuItem
-            onClick={() => setIsChatOpen(true)}
-            className="py-2.5 cursor-pointer"
-          >
-            <div className="flex items-center gap-3 w-full">
-              <FileText className="h-4 w-4 text-muted-foreground" />
-              <div>
-                <div className="text-sm font-medium">Open Chat</div>
-                <div className="text-xs text-muted-foreground">
-                  Chat with AI assistant
+                  "w-8 h-4 rounded-full border transition-all duration-200 relative",
+                  isEnabled
+                    ? "bg-zinc-900 border-zinc-900 dark:bg-zinc-50 dark:border-zinc-50"
+                    : "bg-muted border-border"
+                )}>
+                  <div className={cn(
+                    "w-3 h-3 rounded-full bg-background transition-all duration-200 absolute top-0.5",
+                    isEnabled ? "left-4" : "left-0.5"
+                  )} />
                 </div>
               </div>
-            </div>
-          </DropdownMenuItem>
+            </DropdownMenuItem>
+
+            <DropdownMenuSeparator />
+
+            <DropdownMenuItem
+              onClick={onOpenChat}
+              className="py-2.5 cursor-pointer"
+            >
+              <div className="flex items-center gap-3 w-full">
+                <FileText className="h-4 w-4 text-muted-foreground" />
+                <div>
+                  <div className="text-sm font-medium">Open Chat</div>
+                  <div className="text-xs text-muted-foreground">
+                    Send messages to OpenAI
+                  </div>
+                </div>
+              </div>
+            </DropdownMenuItem>
+          </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-
-<AIChatSidePanel
-isOpen={isChatOpen}
-onClose={() => setIsChatOpen(false)}
-
-/>
     </>
   );
 };

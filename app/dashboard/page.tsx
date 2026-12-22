@@ -32,7 +32,14 @@ export default function DashboardPage() {
         <AddRepo />
       </div>
 
-      <div className="mt-10 flex w-full flex-col items-center justify-center">
+      <div
+        id="playgrounds"
+        tabIndex={-1}
+        className="mt-10 flex w-full flex-col items-center justify-center"
+      >
+        <h2 className="mb-4 self-start text-xl font-semibold">
+          All playgrounds
+        </h2>
         <Suspense fallback={<p>Loading playgrounds…</p>}>
           <Playgrounds />
         </Suspense>

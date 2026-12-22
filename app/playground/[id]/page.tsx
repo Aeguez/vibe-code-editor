@@ -1,5 +1,6 @@
 "use client";
-import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,9 +25,13 @@ import {
 import LoadingStep from "@/modules/playground/components/loader";
 import { PlaygroundEditor } from "@/modules/playground/components/playground-editor";
 import { TemplateFileTree } from "@/modules/playground/components/playground-explorer";
+import { usePanelRef } from "react-resizable-panels";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { AIChatSidePanel } from "@/modules/ai-chat/components/ai-chat-sidebarpanel";
 import ToggleAI from "@/modules/playground/components/toggle-ai";
 import { useAISuggestions } from "@/modules/playground/hooks/useAISuggestion";
 import { useFileExplorer } from "@/modules/playground/hooks/useFileExplorer";
+import { useTabRecovery } from "@/modules/playground/hooks/useTabRecovery";
 import { usePlayground } from "@/modules/playground/hooks/usePlayground";
 import { findFilePath } from "@/modules/playground/lib";
 import type {
@@ -34,11 +39,14 @@ import type {
   TemplateFolder,
 } from "@/modules/playground/lib/path-to-json";
 import WebContainerPreview from "@/modules/webcontainers/components/webcontainer-preview";
+import { angularSetupFix } from "@/modules/playground/lib/angular-setup";
+import { useInstalledTypes } from "@/modules/playground/hooks/useInstalledTypes";
 import { useWebContainer } from "@/modules/webcontainers/hooks/useWebContainer";
 import {
   AlertCircle,
   FileText,
   FolderOpen,
+  House,
   Save,
   Settings,
   X,
@@ -49,18 +57,21 @@ import { toast } from "sonner";
 
 const MainPlaygroundPage = () => {
   const { id } = useParams<{ id: string }>();
+  const chatPanel = usePanelRef();
+  const isMobile = useIsMobile();
+  const [isChatOpen, setIsChatOpen] = useState(false);
   const [isPreviewVisible, setIsPreviewVisible] = useState(true);
   const saveInProgress = useRef(false);
 
   const { playgroundData, templateData, isLoading, error, saveTemplateData } =
     usePlayground(id);
 
+  const onInstalled = useInstalledTypes(playgroundData?.template);
   const aiSuggestions = useAISuggestions();
 
   const {
     setTemplateData,
     setActiveFileId,
-    setPlaygroundId,
     setOpenFiles,
     activeFileId,
     closeAllFiles,
@@ -85,15 +96,7 @@ const MainPlaygroundPage = () => {
     writeFileSync,
   } = useWebContainer();
 
-  useEffect(() => {
-    setPlaygroundId(id);
-  }, [id, setPlaygroundId]);
-
-  useEffect(() => {
-    if (templateData && !openFiles.length) {
-      setTemplateData(templateData);
-    }
-  }, [templateData, setTemplateData, openFiles.length]);
+  useTabRecovery(id, playgroundData?.id === id ? templateData : null);
 
   // Create wrapper functions that pass saveTemplateData
   const wrappedHandleAddFile = useCallback(
@@ -161,6 +164,8 @@ const MainPlaygroundPage = () => {
   );
 
   const activeFile = openFiles.find((file) => file.id === activeFileId);
+  const angularFix = playgroundData?.template === "ANGULAR" && activeFile?.id === "src/main.ts"
+    ? angularSetupFix(activeFile.content) : null;
   const hasUnsavedChanges = openFiles.some((file) => file.hasUnsavedChanges);
 
   const handleFileSelect = (file: TemplateFile) => {
@@ -260,6 +265,25 @@ const MainPlaygroundPage = () => {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [handleSave, handleSaveAll]);
 
+  const homeLink = (
+    <Link
+      href="/dashboard"
+      aria-label="Home — back to your playgrounds"
+      title="Back to your playgrounds"
+      className={buttonVariants({ variant: "ghost", size: "sm" })}
+      onNavigate={(event) => {
+        if (hasUnsavedChanges && !window.confirm("Leave without saving your changes?")) {
+          event.preventDefault();
+          return;
+        }
+        closeAllFiles();
+      }}
+    >
+      <House aria-hidden="true" className="size-4" />
+      <span className="hidden sm:inline">Home</span>
+    </Link>
+  );
+
   if (error) {
     return (
       <div className="flex flex-col items-center justify-center h-[calc(100vh-4rem)] p-4">
@@ -271,6 +295,7 @@ const MainPlaygroundPage = () => {
         <Button onClick={() => window.location.reload()} variant="destructive">
           Try Again
         </Button>
+        {homeLink}
       </div>
     );
   }
@@ -312,6 +337,7 @@ const MainPlaygroundPage = () => {
         <Button onClick={() => window.location.reload()} variant="outline">
           Reload Template
         </Button>
+        {homeLink}
       </div>
     );
   }
@@ -331,17 +357,18 @@ const MainPlaygroundPage = () => {
           onRenameFile={wrappedHandleRenameFile}
           onRenameFolder={wrappedHandleRenameFolder}
         />
-        <SidebarInset>
+        <SidebarInset className="min-w-0">
           <header className="flex h-16 shrink-0 items-center gap-2 border-b px-4">
             <SidebarTrigger className="-ml-1" />
+            {homeLink}
             <Separator orientation="vertical" className="mr-2 h-4" />
 
-            <div className="flex flex-1 items-center gap-2">
-              <div className="flex flex-col flex-1">
-                <h1 className="text-sm font-medium">
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <div className="flex min-w-0 flex-col flex-1">
+                <h1 className="truncate text-sm font-medium">
                   {playgroundData?.title || "Code Playground"}
                 </h1>
-                <p className="text-xs text-muted-foreground">
+                <p className="truncate text-xs text-muted-foreground">
                   {openFiles.length} File(s) Open
                   {hasUnsavedChanges && " • Unsaved changes"}
                 </p>
@@ -382,6 +409,7 @@ const MainPlaygroundPage = () => {
                 </Tooltip>
 
                <ToggleAI
+                onOpenChat={() => chatPanel.current?.expand()}
                 isEnabled={aiSuggestions.isEnabled}
                 onToggle={aiSuggestions.toggleEnabled}
                 suggestionLoading={aiSuggestions.isLoading}
@@ -411,112 +439,153 @@ const MainPlaygroundPage = () => {
             </div>
           </header>
 
-          <div className="h-[calc(100vh-4rem)]">
-            {openFiles.length > 0 ? (
-              <div className="h-full flex flex-col">
-                <div className="border-b bg-muted/30">
-                  <Tabs
-                    value={activeFileId || ""}
-                    onValueChange={setActiveFileId}
-                  >
-                    <div className="flex items-center justify-between px-4 py-2">
-                      <TabsList className="h-8 bg-transparent p-0">
-                        {openFiles.map((file) => (
-                          <TabsTrigger
-                            key={file.id}
-                            value={file.id}
-                            className="relative h-8 px-3 data-[state=active]:bg-background data-[state=active]:shadow-sm group"
-                          >
-                            <div className="flex items-center gap-2">
-                              <FileText className="h-3 w-3" />
-                              <span>
-                                {file.filename}.{file.fileExtension}
-                              </span>
-                              {file.hasUnsavedChanges && (
-                                <span className="h-2 w-2 rounded-full bg-orange-500" />
-                              )}
-                              <span
-                                className="ml-2 h-4 w-4 hover:bg-destructive hover:text-destructive-foreground rounded-sm flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  closeFile(file.id);
-                                }}
+          <div className="h-[calc(100dvh-4rem)] min-w-0">
+            <ResizablePanelGroup orientation={isMobile ? "vertical" : "horizontal"}>
+              <ResizablePanel id="workspace" defaultSize="100%" minSize="40%">
+                {openFiles.length > 0 ? (
+                  <div className="h-full flex flex-col">
+                    <div className="shrink-0 overflow-x-auto border-b bg-muted/30">
+                      <Tabs
+                        value={activeFileId || ""}
+                        onValueChange={setActiveFileId}
+                      >
+                        <div className="flex items-center justify-between px-4 py-2">
+                          <TabsList className="h-8 bg-transparent p-0">
+                            {openFiles.map((file) => (
+                              <TabsTrigger
+                                key={file.id}
+                                value={file.id}
+                                className="relative h-8 px-3 data-[state=active]:bg-background data-[state=active]:shadow-sm group"
                               >
-                                <X className="h-3 w-3" />
-                              </span>
-                            </div>
-                          </TabsTrigger>
-                        ))}
-                      </TabsList>
+                                <div className="flex items-center gap-2">
+                                  <FileText className="h-3 w-3" />
+                                  <span>
+                                    {file.filename}.{file.fileExtension}
+                                  </span>
+                                  {file.hasUnsavedChanges && (
+                                    <span className="h-2 w-2 rounded-full bg-orange-500" />
+                                  )}
+                                  <span
+                                    className="ml-2 h-4 w-4 hover:bg-destructive hover:text-destructive-foreground rounded-sm flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      closeFile(file.id);
+                                    }}
+                                  >
+                                    <X className="h-3 w-3" />
+                                  </span>
+                                </div>
+                              </TabsTrigger>
+                            ))}
+                          </TabsList>
 
-                      {openFiles.length > 1 && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={closeAllFiles}
-                          className="h-6 px-2 text-xs"
-                        >
-                          Close All
-                        </Button>
-                      )}
+                          {openFiles.length > 1 && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={closeAllFiles}
+                              className="h-6 px-2 text-xs"
+                            >
+                              Close All
+                            </Button>
+                          )}
+                        </div>
+                      </Tabs>
                     </div>
-                  </Tabs>
-                </div>
-                <div className="flex-1">
-                  <ResizablePanelGroup
-                    orientation="horizontal"
-                    className="h-full"
-                  >
-                    <ResizablePanel defaultSize={isPreviewVisible ? "50%" : "100%"}>
-                      <PlaygroundEditor
-                        activeFile={activeFile}
-                        content={activeFile?.content || ""}
-                        onContentChange={(value) => 
-                          activeFileId && updateFileContent(activeFileId , value)
-                        }
-                        suggestion={aiSuggestions.suggestion}
-                        suggestionLoading={aiSuggestions.isLoading}
-                        suggestionPosition={aiSuggestions.position}
-                        onAcceptSuggestion={(editor , monaco)=>aiSuggestions.acceptSuggestion(editor , monaco)}
+                    <div className="min-h-0 flex-1">
+                      <ResizablePanelGroup
+                        orientation="horizontal"
+                        className="h-full"
+                      >
+                        <ResizablePanel defaultSize={isPreviewVisible ? "50%" : "100%"}>
+                          <div className="flex h-full min-h-0 flex-col">
+                            {angularFix && activeFile && (
+                              <div className="flex flex-wrap items-center gap-2 border-b bg-muted p-2 text-xs">
+                                <span className="flex-1">Angular startup setup is missing. Review the fix before saving.</span>
+                                <Button size="sm" onClick={() => updateFileContent(activeFile.id, angularFix)}>
+                                  Fix Angular setup
+                                </Button>
+                              </div>
+                            )}
+                            <div className="min-h-0 flex-1">
+                              <PlaygroundEditor
+                                folder={templateData}
+                                template={playgroundData?.template}
+                                activeFile={activeFile}
+                                content={activeFile?.content || ""}
+                                onContentChange={(value) =>
+                                  activeFileId && updateFileContent(activeFileId , value)
+                                }
+                                suggestion={aiSuggestions.suggestion}
+                                suggestionLoading={aiSuggestions.isLoading}
+                                suggestionPosition={aiSuggestions.position}
+                                onAcceptSuggestion={(editor , monaco)=>aiSuggestions.acceptSuggestion(editor , monaco)}
 
-                          onRejectSuggestion={(editor) =>
-                          aiSuggestions.rejectSuggestion(editor)
-                        }
-                        onTriggerSuggestion={(type, editor) =>
-                          aiSuggestions.fetchSuggestion(type, editor)
-                        }
-                      />
-                    </ResizablePanel>
-
-                    {isPreviewVisible && (
-                      <>
-                        <ResizableHandle />
-                        <ResizablePanel defaultSize="50%">
-                          <WebContainerPreview
-                            templateData={templateData}
-                            instance={instance}
-                            writeFileSync={writeFileSync}
-                            isLoading={containerLoading}
-                            error={containerError}
-                            serverUrl={serverUrl ?? ""}
-                          />
+                                  onRejectSuggestion={(editor) =>
+                                  aiSuggestions.rejectSuggestion(editor)
+                                }
+                                onTriggerSuggestion={(type, editor) =>
+                                  aiSuggestions.fetchSuggestion(type, editor)
+                                }
+                              />
+                            </div>
+                          </div>
                         </ResizablePanel>
-                      </>
-                    )}
-                  </ResizablePanelGroup>
-                </div>
-              </div>
-            ) : (
-              <div className="flex flex-col h-full items-center justify-center text-muted-foreground gap-4">
-                <FileText className="h-16 w-16 text-gray-300" />
-                <div className="text-center">
-                  <p className="text-lg font-medium">No files open</p>
-                  <p className="text-sm text-gray-500">
-                    Select a file from the sidebar to start editing
-                  </p>
-                </div>
-              </div>
-            )}
+
+                        {isPreviewVisible && (
+                          <>
+                            <ResizableHandle />
+                            <ResizablePanel defaultSize="50%">
+                              <WebContainerPreview
+                                onInstalled={onInstalled}
+                                showApiPath={playgroundData?.template === "HONO" || playgroundData?.template === "EXPRESS"}
+                                templateData={templateData}
+                                instance={instance}
+                                writeFileSync={writeFileSync}
+                                isLoading={containerLoading}
+                                error={containerError}
+                                serverUrl={serverUrl ?? ""}
+                              />
+                            </ResizablePanel>
+                          </>
+                        )}
+                      </ResizablePanelGroup>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-col h-full items-center justify-center text-muted-foreground gap-4">
+                    <FileText className="h-16 w-16 text-gray-300" />
+                    <div className="text-center">
+                      <p className="text-lg font-medium">No files open</p>
+                      <p className="text-sm text-gray-500">
+                        Select a file from the sidebar to start editing
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </ResizablePanel>
+              <ResizableHandle withHandle={isChatOpen} className={isChatOpen ? undefined : "hidden"} />
+              <ResizablePanel
+                id="ai-chat"
+                panelRef={chatPanel}
+                collapsible
+                defaultSize="0%"
+                collapsedSize="0%"
+                minSize={isMobile ? "50%" : "32%"}
+                maxSize="60%"
+                onResize={({ asPercentage }) => setIsChatOpen(asPercentage > 0)}
+              >
+                <AIChatSidePanel
+                  key={id}
+                  playgroundId={id}
+                  folder={templateData}
+                  activeFile={activeFile?.id}
+                  template={playgroundData?.template}
+                  isOpen={isChatOpen}
+                  onClose={() => chatPanel.current?.collapse()}
+                />
+              </ResizablePanel>
+            </ResizablePanelGroup>
           </div>
         </SidebarInset>
       </>
