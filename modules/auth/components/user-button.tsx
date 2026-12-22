@@ -1,5 +1,6 @@
 "use client";
-import React from "react";
+import Link from "next/link";
+import { useSession } from "next-auth/react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,11 +13,20 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import { LogOut, User } from "lucide-react";
 import LogoutButton from "./logout-button";
-import { useCurrentUser } from "../hooks/use-current-user";
+
 
 const UserButton = () => {
 
-  const user = useCurrentUser()
+  const { data, status } = useSession();
+  if (status === "loading") return null;
+  const user = data?.user;
+  if (!user) {
+    return (
+      <Link href="/auth/sign-in" className="text-sm font-medium hover:underline">
+        Sign in
+      </Link>
+    );
+  }
 
   return (
     <DropdownMenu>

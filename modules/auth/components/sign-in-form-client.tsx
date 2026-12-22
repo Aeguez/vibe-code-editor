@@ -9,11 +9,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { DEFAULT_LOGIN_REDIRECT } from "@/routes";
 import { signIn } from "@/auth";
 
 async function handleGithubSignIn() {
   "use server";
-  await signIn("github");
+  await signIn("github", { redirectTo: DEFAULT_LOGIN_REDIRECT });
 }
 
 const SignInFormClient = () => {
