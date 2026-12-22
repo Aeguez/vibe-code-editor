@@ -18,6 +18,9 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   outputFileTracingIncludes: {
     "/api/editor-types": [
+      "./node_modules/@types/react/{index,global,jsx-runtime}.d.ts",
+      "./node_modules/@types/react-dom/{index,client}.d.ts",
+      "./node_modules/csstype/index.d.ts",
       "./node_modules/next/{index,types,dist/types}.d.ts",
       "./node_modules/next/dist/lib/metadata/types/*.d.ts",
     ],
