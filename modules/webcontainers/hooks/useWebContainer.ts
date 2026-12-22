@@ -24,7 +24,7 @@ export const useWebContainer = (): UseWebContainerReturn => {
     async function initializeWebContainer() {
       try {
         if (!mounted) return;
-        const webcontainerInstance = await WebContainer.boot();
+        const webcontainerInstance = await WebContainer.boot({ forwardPreviewErrors: true });
 
         if (!mounted) {
           webcontainerInstance.teardown();

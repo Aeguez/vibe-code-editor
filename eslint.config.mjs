@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Bundled agent tooling and generated database contracts.
+    ".{agents,claude,cursor,devin}/skills/**",
+    "migrations/snapshots/**/contract.d.ts",
+    "prisma/contract.d.ts",
   ]),
 ]);
 

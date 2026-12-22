@@ -8,7 +8,7 @@ import type { TemplateFolder } from "../lib/path-to-json";
 async function findOwnedPlayground(id: string) {
   const user = await currentUser();
   if (!user?.id) return null;
-  return db.orm.Playground.where({ id, userId: user.id }).select("id", "title").first();
+  return db.orm.Playground.where({ id, userId: user.id }).select("id", "title", "template").first();
 }
 
 export async function getPlaygroundById(id: string) {

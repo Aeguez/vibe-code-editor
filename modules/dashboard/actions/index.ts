@@ -1,5 +1,6 @@
 "use server";
 
+import { downloadSnapshot, ImportError } from "../lib/github";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
@@ -110,4 +111,27 @@ export async function duplicateProjectById(id: string) {
     userId,
   });
   revalidatePath("/dashboard");
+}
+
+export async function importPublicRepository(url: string) {
+  const userId = await requireUserId();
+  const id = randomUUID();
+  try {
+    const { repository, content, template } = await downloadSnapshot(url);
+    await db.orm.Playground.create({
+      id, userId, template, title: repository.split("/")[1],
+      description: "Imported from github.com/" + repository,
+    });
+    try {
+      await db.orm.TemplateFile.create({ id: randomUUID(), playgroundId: id, content });
+    } catch (error) {
+      await db.orm.Playground.where({ id, userId }).delete();
+      throw error;
+    }
+  } catch (error) {
+    if (error instanceof ImportError) return { error: error.message };
+    return { error: "Import failed. Check the public repository URL and try again." };
+  }
+  revalidatePath("/dashboard");
+  return { id };
 }

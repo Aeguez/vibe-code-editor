@@ -50,7 +50,7 @@ interface TemplateOption {
   category: "frontend" | "backend" | "fullstack";
 }
 
-const availableTemplateIds = new Set(["react", "express"]);
+
 
 const templates: TemplateOption[] = [
   {
@@ -73,7 +73,7 @@ const templates: TemplateOption[] = [
     icon: "/nextjs-icon.svg",
     color: "#000000",
     popularity: 4,
-    tags: ["React", "SSR", "Fullstack"],
+    tags: ["React", "TypeScript", "Fullstack"],
     features: ["Server Components", "API Routes", "File-based Routing"],
     category: "fullstack",
   },
@@ -111,9 +111,9 @@ const templates: TemplateOption[] = [
     popularity: 3,
     tags: ["Node.js", "TypeScript", "Backend"],
     features: [
-      "Dependency Injection",
+      "JSON API",
       "TypeScript Support",
-      "Modular Architecture",
+      "Route parameters",
     ],
     category: "backend",
   },
@@ -125,15 +125,15 @@ const templates: TemplateOption[] = [
     icon: "/angular-2.svg",
     color: "#DD0031",
     popularity: 3,
-    tags: ["React", "Fullstack", "JavaScript"],
+    tags: ["Angular", "Frontend", "TypeScript"],
     features: [
       "Reactive Data Binding",
       "Component System",
-      "Virtual DOM",
+      "Signals",
       "Dependency Injection",
       "TypeScript Support",
     ],
-    category: "fullstack",
+    category: "frontend",
   },
 ];
 
@@ -163,7 +163,7 @@ const TemplateSelectionModal = ({
   });
 
   const handleSelectTemplate = (templateId: string) => {
-    if (availableTemplateIds.has(templateId)) setSelectedTemplate(templateId);
+    setSelectedTemplate(templateId);
   };
 
   const handleContinue = () => {
@@ -293,13 +293,11 @@ const TemplateSelectionModal = ({
                         key={template.id}
                         className={`relative flex p-6 border rounded-lg transition-all duration-300
                           ${
-                            !availableTemplateIds.has(template.id)
-                              ? "cursor-not-allowed opacity-60"
-                              : selectedTemplate === template.id
+                            selectedTemplate === template.id
                               ? "border-[#E93F3F]  shadow-[0_0_0_1px_#E93F3F,0_8px_20px_rgba(233,63,63,0.15)]"
                               : "hover:border-[#E93F3F] shadow-[0_2px_8px_rgba(0,0,0,0.05)] hover:shadow-[0_8px_20px_rgba(0,0,0,0.1)]"
                           }
-                          ${availableTemplateIds.has(template.id) ? "cursor-pointer hover:scale-[1.02]" : ""}
+                          cursor-pointer hover:scale-[1.02]
                           `}
                         onClick={() => handleSelectTemplate(template.id)}
                       >
@@ -354,10 +352,6 @@ const TemplateSelectionModal = ({
                             <p className="text-sm text-muted-foreground mb-3">
                               {template.description}
                             </p>
-                            {!availableTemplateIds.has(template.id) && (
-                              <p className="mb-3 text-sm font-medium">Starter coming soon</p>
-                            )}
-
                             <div className="flex flex-wrap gap-2 mt-auto">
                               {template.tags.map((tag) => (
                                 <span
@@ -374,7 +368,6 @@ const TemplateSelectionModal = ({
                         <RadioGroupItem
                           value={template.id}
                           id={template.id}
-                          disabled={!availableTemplateIds.has(template.id)}
                           className="sr-only"
                         />
                       </div>

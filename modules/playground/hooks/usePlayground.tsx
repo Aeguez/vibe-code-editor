@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
 
+import { restoreTailwind } from "../lib/restore-tailwind";
 import type { TemplateFolder } from "../lib/path-to-json";
 import { getPlaygroundById, SaveUpdatedCode } from "../actions";
 
@@ -39,7 +40,7 @@ export const usePlayground = (id: string): UsePlaygroundReturn => {
 
       if (typeof rawContent === "string") {
         const parsedContent = JSON.parse(rawContent);
-        setTemplateData(parsedContent);
+        setTemplateData(data.template === "REACT" ? restoreTailwind(parsedContent) : parsedContent);
         toast.success("playground loaded successfully");
         return;
       }

@@ -1,6 +1,10 @@
 "use client";
 
 import type React from "react";
+import { toast } from "sonner";
+import { readTabData, writeTabData } from "@/modules/playground/lib/tab-recovery";
+import type { TemplateFolder } from "@/modules/playground/lib/path-to-json";
+import { collectProjectPaths } from "../lib/project-context";
 import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -28,6 +32,7 @@ import {
     Download,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ChatCodeBlock } from "./chat-code-block";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -49,6 +54,7 @@ import "katex/dist/katex.min.css";
 import Image from "next/image";
 
 interface ChatMessage {
+    partial?: boolean;
     role: "user" | "assistant";
     content: string;
     id: string;
@@ -58,7 +64,32 @@ interface ChatMessage {
     model?: string;
 }
 
+function recoverChat(key: string) {
+    const saved = readTabData(key) as {
+        messages?: ChatMessage[];
+        input?: string;
+        autoSave?: boolean;
+    } | null;
+    const autoSave = saved?.autoSave !== false;
+    const messages = autoSave && Array.isArray(saved?.messages)
+        ? saved.messages
+            .filter(msg => (msg?.role === "user" || msg?.role === "assistant") &&
+                typeof msg.content === "string" && typeof msg.timestamp === "string" &&
+                Number.isFinite(Date.parse(msg.timestamp)))
+            .map(msg => ({ ...msg, timestamp: new Date(msg.timestamp) }))
+        : [];
+    return {
+        messages,
+        input: autoSave && typeof saved?.input === "string" ? saved.input : "",
+        autoSave,
+    };
+}
+
 interface AIChatSidePanelProps {
+    playgroundId: string;
+    folder: TemplateFolder;
+    activeFile?: string;
+    template?: string;
     isOpen: boolean;
     onClose: () => void;
 
@@ -92,7 +123,7 @@ const MessageTypeIndicator: React.FC<{
     const Icon = config.icon;
 
     return (
-        <div className="flex items-center justify-between mb-2">
+        <div className="flex flex-wrap items-center justify-between mb-2">
             <div className="flex items-center gap-1">
                 <Icon className={cn("h-3 w-3", config.color)} />
                 <span className={cn("text-xs font-medium", config.color)}>
@@ -108,21 +139,34 @@ const MessageTypeIndicator: React.FC<{
 };
 
 export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
+    playgroundId,
+    template,
+    folder,
+    activeFile,
     isOpen,
     onClose,
 
 }) => {
-    const [messages, setMessages] = useState<ChatMessage[]>([]);
-    const [input, setInput] = useState("");
+    const storageKey = "vibe:chat:" + playgroundId;
+    const [initial] = useState(() => recoverChat(storageKey));
+    const [messages, setMessages] = useState<ChatMessage[]>(initial.messages);
+    const [input, setInput] = useState(initial.input);
     const [isLoading, setIsLoading] = useState(false);
     const [chatMode, setChatMode] = useState<
         "chat" | "review" | "fix" | "optimize"
     >("chat");
     const [searchTerm, setSearchTerm] = useState("");
     const [filterType, setFilterType] = useState<string>("all");
-    const [autoSave, setAutoSave] = useState(true);
-    const [streamResponse, setStreamResponse] = useState(true);
-    const [model, setModel] = useState<string>("gpt-6");
+    const [autoSave, setAutoSave] = useState(initial.autoSave);
+
+    useEffect(() => {
+        const snapshot = autoSave
+            ? (messages.length || input ? { messages, input } : null)
+            : { autoSave: false };
+        if (!writeTabData(storageKey, snapshot)) {
+            toast.warning("Chat recovery unavailable. Export the conversation before reloading.", { id: storageKey });
+        }
+    }, [storageKey, autoSave, messages, input]);
 
     const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -137,7 +181,7 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
             scrollToBottom();
         }, 100);
         return () => clearTimeout(timeoutId);
-    }, [messages, isLoading]);
+    }, [messages, isLoading, isOpen]);
 
     const getChatModePrompt = (mode: string, content: string) => {
         switch (mode) {
@@ -187,13 +231,12 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
         },
         body: JSON.stringify({
           message: contextualMessage,
+          project: collectProjectPaths(folder, activeFile),
+          template,
           history: messages.slice(-10).map((msg) => ({
             role: msg.role,
             content: msg.content,
           })),
-          stream: streamResponse,
-          mode: chatMode,
-          model,
         }),
       });
 
@@ -205,6 +248,7 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
           {
             role: "assistant",
             content: data.response,
+            partial: data.partial === true,
             timestamp: new Date(),
             id: Date.now().toString(),
             type: messageType,
@@ -213,12 +257,13 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
           },
         ]);
       } else {
+        const data = await response.json();
         setMessages((prev) => [
           ...prev,
           {
             role: "assistant",
             content:
-              "Sorry, I encountered an error while processing your request. Please try again.",
+              data.error || "AI is unavailable. Please try again later.",
             timestamp: new Date(),
             id: Date.now().toString(),
           },
@@ -271,33 +316,20 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
 
     return (
         <TooltipProvider>
-            <>
-                {/* Backdrop */}
-                <div
-                    className={cn(
-                        "fixed inset-0 bg-black/50 backdrop-blur-sm z-40 transition-opacity duration-300",
-                        isOpen ? "opacity-100" : "opacity-0 pointer-events-none"
-                    )}
-                    onClick={onClose}
-                />
-
-                {/* Side Panel */}
-                <div
-                    className={cn(
-                        "fixed right-0 top-0 h-full w-full max-w-6xl bg-zinc-950 border-l border-zinc-800 z-50 flex flex-col transition-transform duration-300 ease-out shadow-2xl",
-                        isOpen ? "translate-x-0" : "translate-x-full"
-                    )}
+                <aside
+                    aria-label="AI chat"
+                    className={cn("@container h-full min-w-0 flex-col bg-zinc-950 text-zinc-100", isOpen ? "flex" : "hidden")}
                 >
                     {/* Enhanced Header */}
                     <div className="shrink-0 border-b border-zinc-800 bg-zinc-900/80 backdrop-blur-sm">
-                        <div className="flex items-center justify-between p-6">
+                        <div className="flex items-center justify-between px-3 py-2">
                             <div className="flex items-center gap-3">
-                                <div className="relative w-10 h-10 border rounded-full flex flex-col justify-center items-center">
+                                <div className="relative w-10 h-10 border rounded-full hidden @lg:flex flex-col justify-center items-center">
                                     <Image src={"/logo.svg"} alt="Logo" width={28} height={28} />
                                 </div>
                                 <div>
                                     <h2 className="text-lg font-semibold text-zinc-100">
-                                        Enhanced AI Assistant
+                                        AI Assistant
                                     </h2>
                                     <p className="text-sm text-zinc-400">
                                         {messages.length} messages
@@ -320,12 +352,6 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
                                         >
                                             Auto-save conversations
                                         </DropdownMenuCheckboxItem>
-                                        <DropdownMenuCheckboxItem
-                                            checked={streamResponse}
-                                            onCheckedChange={setStreamResponse}
-                                        >
-                                            Stream responses
-                                        </DropdownMenuCheckboxItem>
                                         <DropdownMenuSeparator />
                                         <DropdownMenuItem onClick={exportChat}>
                                             <Download className="h-4 w-4 mr-2" />
@@ -340,6 +366,7 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
                                 <Button
                                     variant="ghost"
                                     size="sm"
+                                    aria-label="Close chat"
                                     onClick={onClose}
                                     className="h-8 w-8 p-0 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800"
                                 >
@@ -356,10 +383,10 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
                                     setChatMode(value);
                                 }
                             }}
-                            className="px-6"
+                            className="px-3"
                         >
-                            <div className="flex items-center justify-between mb-4">
-                                <TabsList className="grid w-full grid-cols-4 max-w-md">
+                            <div className="flex flex-col gap-2 pb-2">
+                                <TabsList className="grid w-full grid-cols-4 [&_svg]:hidden @md:[&_svg]:block [&_button]:px-1 [&_button]:text-xs">
                                     <TabsTrigger value="chat" className="flex items-center gap-1">
                                         <MessageSquare className="h-3 w-3" />
                                         Chat
@@ -385,25 +412,16 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
                                 </TabsList>
 
                                 <div className="flex items-center gap-2">
-                                    <div className="hidden sm:flex items-center gap-2 text-xs text-zinc-400">
-                                        <span className="text-zinc-500">Model:</span>
-                                        <select
-                                            value={model}
-                                            onChange={(e) => setModel(e.target.value)}
-                                            className="bg-zinc-900/60 border border-zinc-800 rounded px-2 py-1 text-zinc-200 focus:outline-none"
-                                        >
-                                            <option value="gpt-6">gpt-6</option>
-                                            <option value="codellama">codellama</option>
-                                            <option value="llama2">llama2</option>
-                                        </select>
+                                    <div className="hidden @md:flex items-center gap-2 text-xs text-zinc-400">
+                                        <span className="text-zinc-500">GPT-5.4 mini</span>
                                     </div>
-                                    <div className="relative">
+                                    <div className="relative min-w-0 flex-1">
                                         <Search className="absolute left-2 top-1/2 transform -translate-y-1/2 h-3 w-3 text-zinc-500" />
                                         <Input
                                             placeholder="Search messages..."
                                             value={searchTerm}
                                             onChange={(e) => setSearchTerm(e.target.value)}
-                                            className="pl-7 h-8 w-40 bg-zinc-800/50 border-zinc-700/50"
+                                            className="pl-7 h-8 w-full bg-zinc-800/50 border-zinc-700/50"
                                         />
                                     </div>
 
@@ -442,14 +460,14 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
 
                     {/* Messages Container */}
                     <div className="flex-1 overflow-y-auto bg-zinc-950">
-                        <div className="p-6 space-y-6">
+                        <div className="p-3 space-y-4">
                             {filteredMessages.length === 0 && !isLoading && (
-                                <div className="text-center text-zinc-500 py-16">
+                                <div className="text-center text-zinc-500 py-5">
                                     <div className="relative w-16 h-16 border rounded-full flex flex-col justify-center items-center mx-auto mb-4">
                                         <Brain className="h-8 w-8 text-zinc-400" />
                                     </div>
                                     <h3 className="text-xl font-semibold mb-3 text-zinc-300">
-                                        Enhanced AI Assistant
+                                        AI Assistant
                                     </h3>
                                     <p className="text-zinc-400 max-w-md mx-auto leading-relaxed mb-6">
                                         Advanced AI coding assistant with comprehensive analysis
@@ -485,17 +503,17 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
                                         )}
                                     >
                                         {msg.role === "assistant" && (
-                                            <div className="relative w-10 h-10 border rounded-full flex flex-col justify-center items-center">
+                                            <div className="relative w-10 h-10 border rounded-full hidden @lg:flex flex-col justify-center items-center">
                                                 <Brain className="h-5 w-5 text-zinc-400" />
                                             </div>
                                         )}
 
                                         <div
                                             className={cn(
-                                                "max-w-[85%] rounded-xl shadow-sm",
+                                                "min-w-0 max-w-full @lg:max-w-[85%] rounded-xl shadow-sm",
                                                 msg.role === "user"
                                                     ? "bg-zinc-900/70 text-white p-4 rounded-br-md"
-                                                    : "bg-zinc-900/80 backdrop-blur-sm text-zinc-100 p-5 rounded-bl-md border border-zinc-800/50"
+                                                    : "bg-zinc-900/80 backdrop-blur-sm text-zinc-100 p-3 rounded-bl-md border border-zinc-800/50"
                                             )}
                                         >
                                             {msg.role === "assistant" && (
@@ -506,16 +524,17 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
                                                 />
                                             )}
 
-                                            <div className="prose prose-invert prose-sm max-w-none">
+                                            {msg.partial && (
+                                                <p role="status" className="mb-3 rounded-md border border-amber-400/30 bg-amber-400/10 p-2 text-sm text-amber-200">
+                                                    Reply cut short at the length limit. The last code block may be incomplete.
+                                                </p>
+                                            )}
+                                            <div className="prose prose-invert prose-sm max-w-none [overflow-wrap:anywhere] [&_ol]:list-decimal [&_ul]:list-disc [&_ol]:pl-5 [&_ul]:pl-5 [&_li]:my-1 [&_h3]:mt-4 [&_h3]:font-semibold">
                                                 <ReactMarkdown
                                                     remarkPlugins={[remarkGfm, remarkMath]}
                                                     rehypePlugins={[rehypeKatex]}
                                                     components={{
-                                                        pre: ({ children }) => (
-                                                            <pre className="my-4 overflow-x-auto rounded-lg bg-zinc-800 p-4 text-sm text-zinc-100">
-                                                                {children}
-                                                            </pre>
-                                                        ),
+                                                        pre: ChatCodeBlock,
                                                         code: ({ children, className }) => (
                                                             <code className={cn("rounded bg-zinc-800 px-1 py-0.5 text-sm [pre_&]:p-0", className)}>
                                                                 {children}
@@ -536,6 +555,8 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
                                                     <Button
                                                         variant="ghost"
                                                         size="sm"
+                                                        aria-label="Copy entire message"
+                                                        title="Copy entire message"
                                                         onClick={() =>
                                                             navigator.clipboard.writeText(msg.content)
                                                         }
@@ -556,7 +577,7 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
                                         </div>
 
                                         {msg.role === "user" && (
-                                            <Avatar className="h-9 w-9 border border-zinc-700 bg-zinc-800 shrink-0">
+                                            <Avatar className="hidden @lg:flex h-9 w-9 border border-zinc-700 bg-zinc-800 shrink-0">
                                                 <AvatarFallback className="bg-zinc-700 text-zinc-300">
                                                     <User className="h-5 w-5" />
                                                 </AvatarFallback>
@@ -568,7 +589,7 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
 
                             {isLoading && (
                                 <div className="flex items-start gap-4 justify-start">
-                                    <div className="relative w-10 h-10 border rounded-full flex flex-col justify-center items-center">
+                                    <div className="relative w-10 h-10 border rounded-full hidden @lg:flex flex-col justify-center items-center">
                                         <Brain className="h-5 w-5 text-zinc-400" />
                                     </div>
                                     <div className="bg-zinc-900/80 backdrop-blur-sm border border-zinc-800/50 p-5 rounded-xl rounded-bl-md flex items-center gap-3">
@@ -593,8 +614,11 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
                     {/* Enhanced Input Form */}
                     <form
                         onSubmit={handleSendMessage}
-                        className="shrink-0 p-4 border-t border-zinc-800 bg-zinc-900/80 backdrop-blur-sm"
+                        className="shrink-0 p-2 border-t border-zinc-800 bg-zinc-900/80 backdrop-blur-sm"
                     >
+                        <p className="mb-1.5 px-1 text-xs text-zinc-400">
+                            Includes project paths. Paste code for detailed edits.
+                        </p>
                         <div className="flex items-end gap-3">
                             <div className="flex-1 relative">
                                 <Textarea
@@ -626,6 +650,7 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
                                 </div>
                             </div>
                             <Button
+                                aria-label="Send message"
                                 type="submit"
                                 disabled={isLoading || !input.trim()}
                                 className="h-11 px-4 bg-blue-600 hover:bg-blue-700 text-white border-0 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
@@ -638,8 +663,7 @@ export const AIChatSidePanel: React.FC<AIChatSidePanelProps> = ({
                             </Button>
                         </div>
                     </form>
-                </div>
-            </>
+                </aside>
         </TooltipProvider>
     );
 };

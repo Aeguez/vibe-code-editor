@@ -17,10 +17,22 @@ const nextConfig: NextConfig = {
   },
   cacheComponents: true,
   outputFileTracingIncludes: {
+    "/api/editor-types": [
+      "./node_modules/next/{index,types,dist/types}.d.ts",
+      "./node_modules/next/dist/lib/metadata/types/*.d.ts",
+    ],
     "/api/template/*": ["./vibecode-starters/**/*"],
   },
   partialPrefetching: true,
   serverExternalPackages: ["@prisma/orm-mongo"],
+  webpack(config) {
+    config.module.rules.push({
+      test: /app[\\/]globals\.css$/,
+      enforce: "pre",
+      use: ["@tailwindcss/turbopack"],
+    });
+    return config;
+  },
   turbopack: {
     rules: {
       "*.css": {

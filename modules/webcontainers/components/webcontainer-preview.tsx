@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, useRef } from "react";
 
+import { restoreTailwind } from "@/modules/playground/lib/restore-tailwind";
 import { transformToWebContainerFormat } from "../hooks/transformer";
 import { CheckCircle, Loader2, XCircle } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
@@ -10,6 +11,8 @@ import type { TemplateFolder } from "@/modules/playground/lib/path-to-json";
 import TerminalComponent, { type TerminalRef } from "./terminal";
 
 interface WebContainerPreviewProps {
+  onInstalled?: (container: WebContainer) => void;
+  showApiPath?: boolean;
   templateData: TemplateFolder;
   serverUrl: string;
   isLoading: boolean;
@@ -18,11 +21,25 @@ interface WebContainerPreviewProps {
   writeFileSync: (path: string, content: string) => Promise<void>;
   forceResetup?: boolean; // Optional prop to force re-setup
 }
-const WebContainerPreview = (props: WebContainerPreviewProps) => (
-  <PreviewSession key={String(Boolean(props.forceResetup))} {...props} />
-);
+const WebContainerPreview = (props: WebContainerPreviewProps) => {
+  const source = props.templateData.github;
+  const [approved, setApproved] = useState<string>();
+  if (source && approved !== source.repository) {
+    return (
+      <section className="m-auto max-w-md space-y-4 p-6 text-sm">
+        <h2 className="break-all text-lg font-semibold">{source.repository}</h2>
+        <p>Review package.json and the source before running. Installing dependencies and running npm run {source.script} can execute third-party code in your browser’s WebContainer. Only continue if you trust this project.</p>
+        {source.skipped > 0 && <p className="text-muted-foreground">Skipped {source.skipped} files during import. Some assets or configuration may be missing.</p>}
+        <button className="rounded-md bg-primary px-4 py-2 text-primary-foreground" onClick={() => setApproved(source.repository)}>Install and run preview</button>
+      </section>
+    );
+  }
+  return <PreviewSession key={String(Boolean(props.forceResetup))} {...props} />;
+};
 
 function PreviewSession({
+  onInstalled,
+  showApiPath,
   templateData,
   error,
   instance,
@@ -30,12 +47,22 @@ function PreviewSession({
   serverUrl,
   forceResetup = false,
 }: WebContainerPreviewProps) {
+  const [apiPath, setApiPath] = useState("/");
   const [previewUrl, setPreviewUrl] = useState("");
   const [currentStep, setCurrentStep] = useState(0);
   const [setupError, setSetupError] = useState<string | null>(null);
   const terminalRef = useRef<TerminalRef>(null);
   const existingUrl = forceResetup ? "" : serverUrl;
   const totalSteps = 4;
+
+  useEffect(() => {
+    if (!instance) return;
+    return instance.on("preview-message", (event) => {
+      const message = "message" in event ? event.message : event.args.map(String).join(" ");
+      const text = message.slice(0, 2000).replace(/\u001b/g, "");
+      terminalRef.current?.writeToTerminal("\r\n[Preview] " + text + "\r\n");
+    });
+  }, [instance]);
 
   useEffect(() => {
     if (!instance || isLoading || error || existingUrl) return;
@@ -47,9 +74,19 @@ function PreviewSession({
 
     const write = (data: string) => terminalRef.current?.writeToTerminal(data);
     const streamOutput = (runningProcess: WebContainerProcess) => {
-      void runningProcess.output.pipeTo(new WritableStream({ write }), { signal }).catch((err: unknown) => {
+      let tail = "";
+      const done = runningProcess.output.pipeTo(new WritableStream<string>({
+        write(chunk) {
+          tail = (tail + chunk).slice(-3000);
+          write(chunk);
+        },
+      }), { signal }).catch((err: unknown) => {
         if (!signal.aborted) console.error("Failed to stream preview output:", err);
       });
+      return async () => {
+        await done;
+        return tail.replace(/\u001b\[[0-9;?]*[a-zA-Z]/g, "").trim();
+      };
     };
 
     async function setup(container: WebContainer) {
@@ -62,7 +99,7 @@ function PreviewSession({
         setPreviewUrl("");
         setCurrentStep(1);
         write("🔄 Transforming template data...\r\n");
-        const files = transformToWebContainerFormat(templateData);
+        const files = transformToWebContainerFormat(restoreTailwind(templateData));
 
         setCurrentStep(2);
         write("📁 Mounting files to WebContainer...\r\n");
@@ -71,21 +108,22 @@ function PreviewSession({
 
         setCurrentStep(3);
         write("📦 Installing dependencies...\r\n");
-        const install = await container.spawn("npm", ["install"]);
+        const install = await container.spawn("npm", ["install", "--include=dev"]);
         if (signal.aborted) {
           install.kill();
           return;
         }
         process = install;
-        streamOutput(install);
+        const installLog = streamOutput(install);
 
         const installExitCode = await install.exit;
         process = undefined;
         if (signal.aborted) return;
         if (installExitCode !== 0) {
-          throw new Error(`Failed to install dependencies. Exit code: ${installExitCode}`);
+          throw new Error(`Failed to install dependencies. Exit code: ${installExitCode}\n${await installLog()}`);
         }
 
+        onInstalled?.(container);
         setCurrentStep(4);
         write("🚀 Starting development server...\r\n");
         let serverReady = false;
@@ -95,18 +133,18 @@ function PreviewSession({
           write(`🌐 Server ready at ${url}\r\n`);
           setPreviewUrl(url);
         });
-        const server = await container.spawn("npm", ["run", "start"]);
+        const server = await container.spawn("npm", ["run", templateData.github?.script ?? "start"]);
         if (signal.aborted) {
           server.kill();
           return;
         }
         process = server;
-        streamOutput(server);
+        const serverLog = streamOutput(server);
 
         const exitCode = await server.exit;
         process = undefined;
         if (!signal.aborted && !serverReady) {
-          throw new Error(`Development server exited before it was ready. Exit code: ${exitCode}`);
+          throw new Error(`Development server exited before it was ready. Exit code: ${exitCode}\n${await serverLog()}`);
         }
       } catch (err) {
         if (signal.aborted) return;
@@ -123,7 +161,7 @@ function PreviewSession({
       unsubscribe?.();
       process?.kill();
     };
-  }, [instance, templateData, isLoading, error, existingUrl]);
+  }, [instance, templateData, isLoading, error, existingUrl, onInstalled]);
 
   const url = existingUrl || previewUrl;
 
@@ -143,13 +181,13 @@ function PreviewSession({
 
   if (error || (!existingUrl && setupError)) {
     return (
-      <div className="h-full flex items-center justify-center">
-        <div className="bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 p-6 rounded-lg max-w-md">
+      <div className="h-full overflow-auto">
+        <div className="bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 p-6 rounded-lg max-w-md min-w-0 max-h-full overflow-auto">
           <div className="flex items-center gap-2 mb-3">
             <XCircle className="h-5 w-5" />
             <h3 className="font-semibold">Error</h3>
           </div>
-          <p className="text-sm">{error || setupError}</p>
+          <p className="whitespace-pre-wrap break-words text-sm">{error || setupError}</p>
         </div>
       </div>
     );
@@ -225,9 +263,29 @@ function PreviewSession({
         </div>
       ) : (
         <div className="h-full flex flex-col">
-          <div className="flex-1">
+          {showApiPath && (
+            <form
+              className="flex items-center gap-2 border-b px-3 py-2 text-sm"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const value = String(new FormData(event.currentTarget).get("path") ?? "").trim();
+                setApiPath("/" + value.replace(/^\/+/, ""));
+              }}
+            >
+              <span className="font-mono text-emerald-500">GET</span>
+              <input
+                name="path"
+                aria-label="API endpoint path"
+                defaultValue={apiPath}
+                placeholder="/health"
+                className="min-w-0 flex-1 rounded border bg-background px-2 py-1 font-mono"
+              />
+              <button type="submit" className="rounded bg-primary px-3 py-1 text-primary-foreground">Go</button>
+            </form>
+          )}
+          <div className="min-h-0 flex-1">
             <iframe
-              src={url}
+              src={showApiPath ? new URL(url).origin + apiPath : url}
               className="w-full h-full border-none"
               title="WebContainer Preview"
             />

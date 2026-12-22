@@ -14,6 +14,7 @@ export interface TemplateFile {
  * Represents a folder in the template structure which can contain files and other folders
  */
 export interface TemplateFolder {
+  github?: { repository: string; script: "dev" | "start"; skipped: number };
   folderName: string;
   items: (TemplateFile | TemplateFolder)[];
 }
@@ -77,6 +78,7 @@ export async function scanTemplateDirectory(
     ],
     ignoreFolders: [
       'node_modules',
+      '.next',
       '.git',
       '.vscode',
       '.idea',
@@ -237,7 +239,7 @@ export async function saveTemplateStructureToJson(
     await fs.promises.mkdir(outputDir, { recursive: true });
     
     // Write the JSON file
-    const data = await fs.promises.writeFile(
+    await fs.promises.writeFile(
       outputPath, 
       JSON.stringify(templateStructure, null, 2),
       'utf8'

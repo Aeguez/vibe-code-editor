@@ -1,0 +1,9 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer components {
+  button {
+    @apply rounded-xl bg-indigo-500 px-5 py-3 font-medium hover:bg-indigo-400;
+  }
+}

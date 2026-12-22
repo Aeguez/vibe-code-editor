@@ -3,14 +3,17 @@
 import { useRef, useEffect, useCallback, useState } from "react"
 import Editor, { type Monaco, type OnMount } from "@monaco-editor/react"
 import type { IDisposable, languages } from "monaco-editor"
-import type { TemplateFile } from "../lib/path-to-json"
+import { modelPath, useEditorTypes } from "../hooks/useEditorTypes"
+import type { TemplateFolder, TemplateFile } from "../lib/path-to-json"
 import { configureMonaco, defaultEditorOptions, getEditorLanguage } from "../lib/editor-config"
 
 
 type CodeEditor = Parameters<OnMount>[0]
 
 interface PlaygroundEditorProps {
-  activeFile: TemplateFile | undefined
+  folder: TemplateFolder
+  template?: string
+  activeFile: (TemplateFile & { id: string }) | undefined
   content: string
   onContentChange: (value: string) => void
   suggestion: string | null
@@ -22,6 +25,8 @@ interface PlaygroundEditorProps {
 }
 
 export const PlaygroundEditor = ({
+  folder,
+  template,
   activeFile,
   content,
   onContentChange,
@@ -32,6 +37,7 @@ export const PlaygroundEditor = ({
   onRejectSuggestion,
   onTriggerSuggestion,
 }: PlaygroundEditorProps) => {
+  useEditorTypes(folder, template)
   const editorRef = useRef<CodeEditor>(null)
   const monacoRef = useRef<Monaco | null>(null)
   const inlineCompletionProviderRef = useRef<IDisposable>(null)
@@ -42,7 +48,7 @@ export const PlaygroundEditor = ({
   } | null>(null)
   const isAcceptingSuggestionRef = useRef(false)
   const suggestionAcceptedRef = useRef(false)
-  const suggestionTimeoutRef = useRef<NodeJS.Timeout | null>(null)
+
   const [visibleSuggestion, setVisibleSuggestion] = useState<{
     text: string
     position: PlaygroundEditorProps["suggestionPosition"]
@@ -343,7 +349,6 @@ export const PlaygroundEditor = ({
       cursorSmoothCaretAnimation: "on",
     })
 
-    configureMonaco(monaco)
 
     // Keyboard shortcuts
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Space, () => {
@@ -425,18 +430,6 @@ export const PlaygroundEditor = ({
         }
       }
 
-      // Trigger new suggestion if appropriate (simplified)
-      if (!currentSuggestionRef.current && !suggestionLoading) {
-        // Clear any existing timeout
-        if (suggestionTimeoutRef.current) {
-          clearTimeout(suggestionTimeoutRef.current)
-        }
-
-        // Trigger suggestion with a delay
-        suggestionTimeoutRef.current = setTimeout(() => {
-          onTriggerSuggestion("completion", editor)
-        }, 300)
-      }
     })
 
     // Listen for content changes to detect manual typing over suggestions
@@ -461,37 +454,12 @@ export const PlaygroundEditor = ({
         clearCurrentSuggestion()
       }
 
-      // Trigger context-aware suggestions on certain typing patterns
-      if (e.changes.length > 0 && !suggestionAcceptedRef.current) {
-        const change = e.changes[0]
-
-        // Trigger suggestions after specific characters
-        if (
-          change.text === "\n" || // New line
-          change.text === "{" || // Opening brace
-          change.text === "." || // Dot notation
-          change.text === "=" || // Assignment
-          change.text === "(" || // Function call
-          change.text === "," || // Parameter separator
-          change.text === ":" || // Object property
-          change.text === ";" // Statement end
-        ) {
-          setTimeout(() => {
-            if (editorRef.current && !currentSuggestionRef.current && !suggestionLoading) {
-              onTriggerSuggestion("completion", editor)
-            }
-          }, 100) // Small delay to let the change settle
-        }
-      }
     })
   }
 
   // Cleanup on unmount
   useEffect(() => {
     return () => {
-      if (suggestionTimeoutRef.current) {
-        clearTimeout(suggestionTimeoutRef.current)
-      }
       if (inlineCompletionProviderRef.current) {
         inlineCompletionProviderRef.current.dispose()
         inlineCompletionProviderRef.current = null
@@ -523,6 +491,9 @@ export const PlaygroundEditor = ({
 
       <Editor
         height="100%"
+        theme="modern-dark"
+        beforeMount={(monaco) => configureMonaco(monaco, template)}
+        path={activeFile ? modelPath(activeFile.id) : undefined}
         value={content}
         onChange={(value) => onContentChange(value || "")}
         onMount={handleEditorDidMount}
